@@ -9,7 +9,7 @@
         body { background-color: #f4f9f4; }
         .navbar { background-color: #198754; }
         .card { border: none; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
-        .preview-img { max-height: 280px; object-fit: cover; border-radius: 10px; }
+        .preview-img { max-height: 280px; border-radius: 10px; object-fit: cover; }
     </style>
 </head>
 <body>
@@ -18,8 +18,8 @@
     <div class="container">
         <a class="navbar-brand fw-bold" href="/">🌱 AgriCycle</a>
         <div class="d-flex gap-2">
+            <!-- മുകളിലെ Compost Monitor ബട്ടൺ ഇവിടെ നിന്ന് മാറ്റി -->
             <a class="btn btn-light btn-sm text-success fw-semibold" href="/">AI Classifier</a>
-            <a class="btn btn-outline-light btn-sm" href="/compost/">Compost Monitor</a>
         </div>
     </div>
 </nav>
@@ -28,33 +28,56 @@
     <div class="row justify-content-center">
         <div class="col-md-7">
             <div class="card p-4">
-                <h3 class="text-center text-success fw-bold mb-2">കാർഷിക മാലിന്യം തിരിച്ചറിയുക</h3>
+                <h3 class="text-center text-success fw-bold mb-2">AI Waste Classifier</h3>
                 <p class="text-center text-muted mb-4">
-                    കാർഷിക അവശിഷ്ടത്തിന്റെ ചിത്രം അപ്‌ലോഡ് ചെയ്ത് അതിന്റെ പുനരുപയോഗ സാധ്യതകൾ കണ്ടെത്തൂ.
+                    മാലിന്യത്തിന്റെ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്ത് അതിന്റെ അവസ്ഥ പരിശോധിക്കുക.
                 </p>
 
+                <!-- Image Upload Form -->
                 <form method="POST" enctype="multipart/form-data">
                     {% csrf_token %}
                     <div class="mb-3">
-                        <input class="form-control" type="file" name="waste_image" accept="image/*" required>
+                        <label class="form-label fw-semibold">Upload Waste Image</label>
+                        <input type="file" name="waste_image" class="form-control" accept="image/*" required>
                     </div>
-                    <div class="d-grid">
-                        <button type="submit" class="btn btn-success btn-lg">AI ഉപയോഗിച്ച് തിരിച്ചറിയുക</button>
-                    </div>
+                    <button type="submit" class="btn btn-success btn-lg w-100">Analyze Waste</button>
                 </form>
 
+                <!-- Prediction Result Section -->
                 {% if prediction %}
                 <hr class="my-4">
                 <div class="text-center">
-                    <img src="{{ file_url }}" alt="Uploaded Image" class="img-fluid preview-img mb-3">
+                    {% if file_url %}
+                    <img src="{{ file_url }}" alt="Uploaded Waste" class="img-fluid preview-img mb-3">
+                    {% endif %}
+
                     <h4 class="text-success fw-bold">{{ prediction }}</h4>
-                    <span class="badge bg-success fs-6 mb-3">Confidence: {{ confidence }}%</span>
-                    <div class="alert alert-success text-start">
-                        <strong>പുനരുപയോഗ സാധ്യതകൾ:</strong><br>
-                        {{ uses }}
-                    </div>
+
+                    {% if confidence %}
+                    <p class="text-muted small">Confidence: {{ confidence }}%</p>
+                    {% endif %}
+
+                    {% if condition %}
+                    <p class="fw-semibold">അവസ്ഥ / പഴക്കം: {{ condition }}</p>
+                    {% endif %}
+
+                    <!-- നിങ്ങൾ ഉദ്ദേശിച്ച 2 ഓപ്ഷനുകൾ -->
+                    {% if is_compostable %}
+                        <div class="alert alert-warning text-start mt-3">
+                            <strong>നിർദ്ദേശം:</strong> ഇത് കമ്പോസ്റ്റ് ആക്കാൻ അനുയോജ്യമാണ്.
+                        </div>
+                        <a href="/compost/" class="btn btn-success btn-lg w-100 mt-2">
+                            Proceed to Compost Monitor →
+                        </a>
+                    {% else %}
+                        <div class="alert alert-info text-start mt-3">
+                            <strong>Upcycle / Reuse Ideas:</strong><br>
+                            {{ reuse_suggestions|default:"ഇത് റീയൂസ് അല്ലെങ്കിൽ അപ്‌സൈക്കിൾ ചെയ്യാൻ സാധിക്കുന്നതാണ്." }}
+                        </div>
+                    {% endif %}
                 </div>
                 {% endif %}
+
             </div>
         </div>
     </div>

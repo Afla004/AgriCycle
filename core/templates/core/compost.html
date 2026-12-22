@@ -29,7 +29,7 @@
             <div class="card p-4">
                 <h3 class="text-center text-success fw-bold mb-2">Compost Maturity Monitor</h3>
                 <p class="text-center text-muted mb-4">
-                    സിമുലേറ്റ് ചെയ്ത താപനില, ഈർപ്പം, ദിവസങ്ങൾ എന്നിവ നൽകി കമ്പോസ്റ്റിന്റെ അവസ്ഥ പരിശോധിക്കാം.
+                    താപനില, ഈർപ്പം, ദിവസങ്ങൾ എന്നിവ നൽകി കമ്പോസ്റ്റിന്റെ അവസ്ഥ പരിശോധിക്കാം.
                 </p>
 
                 <form method="POST">
@@ -37,15 +37,15 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Temperature (°C)</label>
-                            <input type="number" step="0.1" name="temperature" id="temp" class="form-control" placeholder="e.g. 55" required>
+                            <input type="number" step="any" name="temperature" id="temp" class="form-control" placeholder="e.g. 55" required>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Moisture (%)</label>
-                            <input type="number" step="0.1" name="moisture" id="moisture" class="form-control" placeholder="e.g. 50" required>
+                            <input type="number" step="any" name="moisture" id="moisture" class="form-control" placeholder="e.g. 50" required>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Days</label>
-                            <input type="number" name="days" id="days" class="form-control" placeholder="e.g. 15" required>
+                            <input type="number" step="any" name="days" id="days" class="form-control" placeholder="e.g. 15" required>
                         </div>
                     </div>
 
@@ -75,16 +75,18 @@
 
 <script>
 function simulateData() {
-    // റാൻഡം ആയി സാമ്പിൾ സെൻസർ ഡാറ്റ നിറയ്ക്കാൻ
-    const samples = [
-        {t: 32, m: 58, d: 5},
-        {t: 56, m: 52, d: 14},
-        {t: 29, m: 45, d: 35}
-    ];
-    const pick = samples[Math.floor(Math.random() * samples.length)];
-    document.getElementById('temp').value = pick.t;
-    document.getElementById('moisture').value = pick.m;
-    document.getElementById('days').value = pick.d;
+    fetch('/get-sensor-data/')
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                alert('ഡാറ്റ ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല: ' + data.error);
+            } else {
+                document.getElementById('temp').value = data.t;
+                document.getElementById('moisture').value = data.m;
+                document.getElementById('days').value = data.d;
+            }
+        })
+        .catch(err => console.error('Error:', err));
 }
 </script>
 
