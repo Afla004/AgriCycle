@@ -1,87 +1,170 @@
 <!DOCTYPE html>
-<html lang="ml">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AgriCycle - AI Waste Classifier</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>AgriCycle - Smart Waste Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        body { background-color: #f4f9f4; }
-        .navbar { background-color: #198754; }
-        .card { border: none; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
-        .preview-img { max-height: 280px; border-radius: 10px; object-fit: cover; }
+        body {
+            background-color: #f4f9f4;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .main-card {
+            max-width: 800px;
+            margin: 40px auto;
+            border-radius: 15px;
+            border: none;
+        }
+        .hero-header {
+            background-color: #198754;
+            color: white;
+            border-radius: 15px 15px 0 0;
+            padding: 25px;
+            text-align: center;
+        }
     </style>
 </head>
 <body>
 
-<nav class="navbar navbar-expand-lg navbar-dark mb-5">
-    <div class="container">
-        <a class="navbar-brand fw-bold" href="/">🌱 AgriCycle</a>
-        <div class="d-flex gap-2">
-            <!-- മുകളിലെ Compost Monitor ബട്ടൺ ഇവിടെ നിന്ന് മാറ്റി -->
-            <a class="btn btn-light btn-sm text-success fw-semibold" href="/">AI Classifier</a>
-        </div>
-    </div>
-</nav>
-
 <div class="container">
-    <div class="row justify-content-center">
-        <div class="col-md-7">
-            <div class="card p-4">
-                <h3 class="text-center text-success fw-bold mb-2">AI Waste Classifier</h3>
-                <p class="text-center text-muted mb-4">
-                    മാലിന്യത്തിന്റെ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്ത് അതിന്റെ അവസ്ഥ പരിശോധിക്കുക.
-                </p>
+    <div class="card shadow main-card">
+        <!-- Header -->
+        <div class="hero-header">
+            <h1 class="fw-bold mb-1">🌿 AgriCycle</h1>
+            <p class="mb-0">AI-Powered Agricultural Waste Classifier & Smart Decision Support System</p>
+        </div>
 
-                <!-- Image Upload Form -->
-                <form method="POST" enctype="multipart/form-data">
-                    {% csrf_token %}
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Upload Waste Image</label>
-                        <input type="file" name="waste_image" class="form-control" accept="image/*" required>
-                    </div>
-                    <button type="submit" class="btn btn-success btn-lg w-100">Analyze Waste</button>
-                </form>
+        <div class="card-body p-4">
+            <!-- Image Upload Form -->
+            <form method="POST" enctype="multipart/form-data" class="text-center mb-4">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="waste_image" class="form-label fw-bold text-success fs-5">
+                        Upload Agricultural Waste Image<br>
+                        <small class="text-muted fw-normal">(കാർഷിക മാലിന്യത്തിന്റെ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക)</small>
+                    </label>
+                    <input class="form-control form-control-lg" type="file" name="waste_image" id="waste_image" accept="image/*" required>
+                </div>
+                <button type="submit" class="btn btn-success btn-lg px-5 fw-bold shadow-sm">
+                    🔍 Analyze Waste
+                </button>
+            </form>
 
-                <!-- Prediction Result Section -->
-                {% if prediction %}
+            <!-- Prediction Result -->
+            {% if prediction %}
+            <div class="card shadow-sm mt-4 p-4 border-0 bg-white">
+                <div class="text-center">
+                    <img src="{{ file_url }}" class="img-fluid rounded mb-3 shadow-sm" style="max-height: 250px;" alt="Uploaded Waste">
+                    <h3 class="text-success fw-bold">{{ prediction }}</h3>
+                    <p class="text-muted mb-0">Confidence: <strong>{{ confidence }}%</strong></p>
+                </div>
+
+                <!-- Step 1: Ask User Condition -->
+                {% if step == 'select_condition' %}
                 <hr class="my-4">
                 <div class="text-center">
-                    {% if file_url %}
-                    <img src="{{ file_url }}" alt="Uploaded Waste" class="img-fluid preview-img mb-3">
-                    {% endif %}
+                    <h5 class="fw-bold text-dark mb-1">What is the condition of this waste?</h5>
+                    <p class="text-muted mb-3">ഈ മാലിന്യത്തിന്റെ ഇപ്പോഴത്തെ അവസ്ഥ ഏതാണെന്ന് തിരഞ്ഞെടുക്കുക:</p>
 
-                    <h4 class="text-success fw-bold">{{ prediction }}</h4>
+                    <form method="POST" class="d-grid gap-2 col-md-8 mx-auto">
+                        {% csrf_token %}
+                        <input type="hidden" name="predicted_class" value="{{ predicted_class }}">
+                        <input type="hidden" name="file_url" value="{{ file_url }}">
+                        <input type="hidden" name="confidence" value="{{ confidence }}">
 
-                    {% if confidence %}
-                    <p class="text-muted small">Confidence: {{ confidence }}%</p>
-                    {% endif %}
-
-                    {% if condition %}
-                    <p class="fw-semibold">അവസ്ഥ / പഴക്കം: {{ condition }}</p>
-                    {% endif %}
-
-                    <!-- നിങ്ങൾ ഉദ്ദേശിച്ച 2 ഓപ്ഷനുകൾ -->
-                    {% if is_compostable %}
-                        <div class="alert alert-warning text-start mt-3">
-                            <strong>നിർദ്ദേശം:</strong> ഇത് കമ്പോസ്റ്റ് ആക്കാൻ അനുയോജ്യമാണ്.
-                        </div>
-                        <a href="/compost/" class="btn btn-success btn-lg w-100 mt-2">
-                            Proceed to Compost Monitor →
-                        </a>
-                    {% else %}
-                        <div class="alert alert-info text-start mt-3">
-                            <strong>Upcycle / Reuse Ideas:</strong><br>
-                            {{ reuse_suggestions|default:"ഇത് റീയൂസ് അല്ലെങ്കിൽ അപ്‌സൈക്കിൾ ചെയ്യാൻ സാധിക്കുന്നതാണ്." }}
-                        </div>
-                    {% endif %}
+                        <button type="submit" name="condition" value="fresh" class="btn btn-outline-success btn-lg fw-bold">
+                            🌱 Fresh / പുതിയത് (0–3 Days)
+                        </button>
+                        <button type="submit" name="condition" value="partial" class="btn btn-outline-warning btn-lg fw-bold text-dark">
+                            🍂 Partially Aged / കുറച്ച് പഴകിയത് (4–10 Days)
+                        </button>
+                        <button type="submit" name="condition" value="old" class="btn btn-outline-danger btn-lg fw-bold">
+                            🟤 Decaying / Old / അഴുകിയത് (11+ Days)
+                        </button>
+                    </form>
                 </div>
                 {% endif %}
 
+                <!-- Step 2: Sensor Data & Smart Recommendation -->
+                {% if step == 'show_result' %}
+                <div class="text-center mt-2">
+                    <span class="badge bg-secondary fs-6">{{ condition_label }}</span>
+                </div>
+
+                {% if sensor_data %}
+                <div class="row text-center my-3 g-2">
+                    <div class="col-4">
+                        <div class="p-2 border rounded bg-light">
+                            <small class="text-muted d-block">Temperature</small>
+                            <strong>{{ sensor_data.temp }} °C</strong>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-2 border rounded bg-light">
+                            <small class="text-muted d-block">Moisture</small>
+                            <strong>{{ sensor_data.moisture }}%</strong>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-2 border rounded bg-light">
+                            <small class="text-muted d-block">Age</small>
+                            <strong>{{ sensor_data.days }} Days</strong>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="alert alert-warning mt-2">
+                    <strong>Recommendation (നിർദ്ദേശം):</strong> {{ recommendation }}
+                </div>
+
+                <!-- 1) Fresh -> Upcycle Only -->
+                {% if condition == 'fresh' %}
+                <div class="p-3 border border-success border-2 rounded bg-light mt-3">
+                    <h5 class="text-success fw-bold mb-2">♻️ Upcycle / Reuse Ideas (പുതിയ ഉൽപ്പന്നങ്ങൾ)</h5>
+                    <p class="mb-0 fs-5">{{ reuse_suggestions }}</p>
+                </div>
+
+                <!-- 2) Partially Aged -> Both Options (User Choice) -->
+                {% elif condition == 'partial' %}
+                <div class="row mt-3 g-3">
+                    <div class="col-md-6">
+                        <div class="p-3 border border-success rounded h-100 bg-light">
+                            <h5 class="text-success fw-bold mb-2">♻️ Upcycle / Reuse Ideas</h5>
+                            <p class="mb-0">{{ reuse_suggestions }}</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="p-3 border border-success rounded h-100 bg-light d-flex flex-column justify-content-between">
+                            <div>
+                                <h5 class="text-success fw-bold mb-2">🌱 Composting Option</h5>
+                                <p class="mb-2">If you want to convert this into organic manure, use the Compost Monitor. (ജൈവവളമാക്കി മാറ്റാൻ താല്പര്യമുണ്ടെങ്കിൽ കമ്പോസ്റ്റ് മോണിറ്റർ ഉപയോഗിക്കാം.)</p>
+                            </div>
+                            <a href="{% url 'compost_monitor' %}?temp={{ sensor_data.temp }}&moisture={{ sensor_data.moisture }}&days={{ sensor_data.days }}" class="btn btn-success w-100 mt-2">
+                                Proceed to Compost Monitor →
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3) Decaying / Old -> Compost Only -->
+                {% elif condition == 'old' %}
+                <div class="p-3 border border-success border-2 rounded bg-light mt-3 text-center">
+                    <h5 class="text-success fw-bold mb-2">🌱 Composting Option (ജൈവവളം നിർമ്മാണം)</h5>
+                    <p class="mb-3">This is best suited for composting. Click below to monitor the compost status. (പാകമായോ എന്ന് പരിശോധിക്കാൻ താഴെയുള്ള ബട്ടൺ അമർത്തുക.)</p>
+                    <a href="{% url 'compost_monitor' %}?temp={{ sensor_data.temp }}&moisture={{ sensor_data.moisture }}&days={{ sensor_data.days }}" class="btn btn-success btn-lg px-5">
+                        Proceed to Compost Monitor →
+                    </a>
+                </div>
+                {% endif %}
+                {% endif %}
             </div>
+            {% endif %}
         </div>
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
