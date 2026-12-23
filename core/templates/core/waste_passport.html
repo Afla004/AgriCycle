@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Waste Passport - {{ batch.passport_id }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f9f4; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .passport-card { border: 2px solid #198754; border-radius: 16px; overflow: hidden; }
+        .passport-header { background: linear-gradient(135deg, #198754, #146c43); color: white; }
+        .qr-box { background: white; padding: 12px; border-radius: 12px; border: 1px solid #dee2e6; display: inline-block; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-success shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="{% url 'home' %}">🌿 AgriCycle Passport</a>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'compost_dashboard' %}" class="btn btn-outline-light btn-sm" data-en="Compost Dashboard" data-ml="കമ്പോസ്റ്റ് ഡാഷ്‌ബോർഡ്">Compost Dashboard</a>
+            <button id="langToggle" class="btn btn-light btn-sm fw-bold text-success" onclick="toggleLanguage()">മലയാളം</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container my-4" style="max-width: 900px;">
+    <div class="card passport-card shadow-sm bg-white">
+        <div class="passport-header p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="small text-white-50 text-uppercase fw-bold" data-en="Digital Waste Passport & Traceability" data-ml="ഡിജിറ്റൽ വേസ്റ്റ് പാസ്‌പോർട്ട് & ട്രേസബിലിറ്റി">Digital Waste Passport & Traceability</div>
+                <h3 class="fw-bold mb-1">{{ batch.passport_id }}</h3>
+                <span class="badge bg-light text-success fs-6 translate-status">{{ batch.estimated_stage.status }}</span>
+            </div>
+            <div class="qr-box text-center">
+                <img src="{% url 'waste_passport_qr' batch.passport_id %}" alt="QR Code" width="130" height="130">
+                <div class="small text-muted mt-1" data-en="Scan to verify" data-ml="സ്കാൻ ചെയ്യുക">Scan to verify</div>
+            </div>
+        </div>
+
+        <div class="card-body p-4">
+            <div class="row g-3 mb-4">
+                <div class="col-md-4 col-6">
+                    <div class="text-muted small fw-bold" data-en="Waste Category" data-ml="മാലിന്യത്തിന്റെ ഇനം">Waste Category</div>
+                    <div class="fw-bold fs-5 translate-waste">{{ batch.waste_type }}</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="text-muted small fw-bold" data-en="Input Quantity" data-ml="നൽകിയ അളവ്">Input Quantity</div>
+                    <div class="fw-bold fs-5">{{ batch.quantity_kg }} kg</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="text-muted small fw-bold" data-en="Processing Method" data-ml="സംസ്കരണ രീതി">Processing Method</div>
+                    <div class="fw-bold fs-5">{{ batch.processing_method }}</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="text-muted small fw-bold" data-en="Start Date" data-ml="തുടങ്ങിയ തീയതി">Start Date</div>
+                    <div class="fw-bold">{{ batch.start_date }}</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="text-muted small fw-bold" data-en="Duration" data-ml="ദിവസങ്ങൾ">Duration</div>
+                    <div class="fw-bold"><span data-en="Day" data-ml="ദിവസം">Day</span> {{ batch.days_elapsed }}</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="text-muted small fw-bold" data-en="Final Output" data-ml="അന്തിമ ഉൽപ്പന്നം">Final Output</div>
+                    <div class="fw-bold">
+                        {% if batch.final_output_kg %}
+                            {{ batch.final_output_kg }} kg
+                        {% else %}
+                            <span class="text-muted" data-en="In Progress" data-ml="പുരോഗമിക്കുന്നു">In Progress</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <hr>
+
+            <h5 class="fw-bold text-success mb-3" data-en="📋 Processing History" data-ml="📋 സംസ്കരണ ചരിത്രം">📋 Processing History</h5>
+            {% if observations %}
+            <div class="table-responsive mb-4">
+                <table class="table table-bordered table-sm align-middle mb-0">
+                    <thead class="table-success">
+                        <tr>
+                            <th data-en="Date" data-ml="തീയതി">Date</th>
+                            <th data-en="Temp (°C)" data-ml="താപനില (°C)">Temp (°C)</th>
+                            <th data-en="Moisture (%)" data-ml="ഈർപ്പം (%)">Moisture (%)</th>
+                            <th data-en="Observation" data-ml="നിരീക്ഷണം">Observation</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for obs in observations %}
+                        <tr>
+                            <td>{{ obs.observation_date|default:"-" }}</td>
+                            <td>{{ obs.manual_temp|default:"-" }}</td>
+                            <td>{{ obs.manual_moisture|default:"-" }}</td>
+                            <td>{{ obs.note|default:"-" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+                <p class="text-muted mb-4" data-en="No observations recorded yet." data-ml="നിരീക്ഷണങ്ങളൊന്നും രേഖപ്പെടുത്തിയിട്ടില്ല.">No observations recorded yet.</p>
+            {% endif %}
+
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'waste_passport_pdf' batch.passport_id %}" class="btn btn-success fw-bold" data-en="⬇ Download PDF Report" data-ml="⬇ PDF റിപ്പോർട്ട് ഡൗൺലോഡ് ചെയ്യുക">⬇ Download PDF Report</a>
+                <a href="{% url 'compost_dashboard' %}" class="btn btn-outline-secondary" data-en="← Back to Dashboard" data-ml="← ഡാഷ്‌ബോർഡിലേക്ക് മടങ്ങുക">← Back to Dashboard</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const wasteTranslations = {
+        'banana_pseudostem': { en: 'Banana Pseudostem', ml: 'വാഴത്തട' },
+        'coconut_husk': { en: 'Coconut Husk', ml: 'തെങ്ങിൻ തൊണ്ട്' },
+        'rice_straw': { en: 'Rice Straw', ml: 'വൈക്കോൽ' },
+        'sugarcane_bagasse': { en: 'Sugarcane Bagasse', ml: 'കരിമ്പിൻ ചണ്ടി' }
+    };
+    const statusTranslations = {
+        'Starting': { en: 'Starting', ml: 'തുടങ്ങുന്നു' },
+        'Active': { en: 'Active', ml: 'സജീവം' },
+        'Maturing': { en: 'Maturing', ml: 'പാകമായിക്കൊണ്ടിരിക്കുന്നു' },
+        'Estimated Ready': { en: 'Estimated Ready', ml: 'ഏകദേശം തയ്യാർ' }
+    };
+    function applyLanguage(lang) {
+        document.querySelectorAll('[data-en]').forEach(el => {
+            el.textContent = el.getAttribute('data-' + lang);
+        });
+        document.querySelectorAll('.translate-waste').forEach(el => {
+            if (!el.dataset.raw) el.dataset.raw = el.textContent.trim().toLowerCase();
+            const entry = wasteTranslations[el.dataset.raw];
+            if (entry) el.textContent = entry[lang];
+        });
+        document.querySelectorAll('.translate-status').forEach(el => {
+            if (!el.dataset.raw) el.dataset.raw = el.textContent.trim();
+            const entry = statusTranslations[el.dataset.raw];
+            if (entry) el.textContent = entry[lang];
+        });
+        const btn = document.getElementById('langToggle');
+        if (btn) btn.textContent = (lang === 'en') ? 'മലയാളം' : 'English';
+    }
+    function toggleLanguage() {
+        const current = localStorage.getItem('agricycle_lang') || 'en';
+        const next = (current === 'en') ? 'ml' : 'en';
+        localStorage.setItem('agricycle_lang', next);
+        applyLanguage(next);
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        applyLanguage(localStorage.getItem('agricycle_lang') || 'en');
+    });
+</script>
+</body>
+</html>

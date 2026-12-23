@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batch #{{ batch.id }} Progress - AgriCycle</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f9f4; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        .main-card { max-width: 900px; margin: 35px auto; border-radius: 15px; border: none; }
+        .hero-header { background-color: #198754; color: white; border-radius: 15px 15px 0 0; padding: 20px; text-align: center; }
+        .how-to-check summary { cursor: pointer; font-size: 0.85rem; color: #198754; user-select: none; }
+        .how-to-check p { font-size: 0.82rem; background-color: #f8f9fa; border-left: 3px solid #198754; padding: 6px 10px; margin-top: 6px; border-radius: 4px; color: #495057; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card shadow main-card">
+        <div class="hero-header">
+            <h3 class="fw-bold mb-1">
+                <span data-en="Batch" data-ml="ബാച്ച്">Batch</span> #{{ batch.id }}:
+                <span class="bilingual">{{ batch.waste_type }}</span>
+            </h3>
+            <p class="mb-0">
+                <span class="bilingual">{{ batch.get_method_display }}</span> | {{ batch.quantity_kg }} kg
+            </p>
+        </div>
+
+        <div class="card-body p-4">
+            <!-- Back Button (Left) & Language Toggle (Right) -->
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <a href="{% url 'compost_dashboard' %}" class="btn btn-outline-secondary btn-sm" data-en="← Back to Compost Dashboard" data-ml="← കമ്പോസ്റ്റ് ഡാഷ്‌ബോർഡിലേക്ക് മടങ്ങുക">
+                    ← Back to Compost Dashboard
+                </a>
+                <button id="langToggle" class="btn btn-outline-success btn-sm fw-bold" onclick="toggleLanguage()">മലയാളം</button>
+            </div>
+
+            <!-- Status & Guidance -->
+            <div class="card bg-light border-0 p-3 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h5 class="fw-bold mb-0 bilingual">{{ stage_info.stage }}</h5>
+                    <span class="badge {{ stage_info.badge }} fs-6 bilingual">{{ stage_info.status }}</span>
+                </div>
+                <p class="mb-2">
+                    <strong data-en="Started:" data-ml="തുടങ്ങിയത്:">Started:</strong> {{ batch.start_date|date:"d M Y" }} |
+                    <strong data-en="Duration:" data-ml="കാലാവധി:">Duration:</strong> {{ batch.days_elapsed }} <span data-en="Days" data-ml="ദിവസം">Days</span>
+                </p>
+                <div class="progress mb-2" style="height: 12px;">
+                    <div class="progress-bar bg-success" style="width: {{ stage_info.progress }}%;"></div>
+                </div>
+                <div class="alert alert-info mb-0 mt-2 small">
+                    <strong data-en="Reference Guidance:" data-ml="നിർദ്ദേശങ്ങൾ:">Reference Guidance:</strong> {{ stage_info.guidance }}<br>
+                    <em data-en="Disclaimer: This progress status is an estimate based on duration and is not a certified compost-quality result."
+                        data-ml="ശ്രദ്ധിക്കുക: ഈ പുരോഗതി ദിവസങ്ങളുടെ അടിസ്ഥാനത്തിലുള്ള ഒരു ഏകദേശ കണക്ക് മാത്രമാണ്, ലാബ് പരിശോധനാ ഫലമല്ല.">
+                        Disclaimer: This progress status is an estimate based on duration and is not a certified compost-quality result.
+                    </em>
+                </div>
+            </div>
+
+            <!-- Add Farmer Observation Form -->
+            <div class="card border-success-subtle p-3 mb-4">
+                <h5 class="text-success fw-bold mb-3" data-en="Record Progress Observation" data-ml="പുരോഗതി രേഖപ്പെടുത്തുക">Record Progress Observation</h5>
+                <form method="POST" onsubmit="combineObservation()">
+                    {% csrf_token %}
+
+                    <!-- Date -->
+                    <div class="mb-3" style="max-width: 260px;">
+                        <label class="form-label fw-bold" data-en="Observation Date" data-ml="പരിശോധിച്ച തീയതി">Observation Date</label>
+                        <input type="date" name="observation_date" value="{{ today }}" class="form-control" required>
+                    </div>
+
+                    <div class="row g-4 mb-3">
+                        <!-- Moisture Section -->
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold mb-1" data-en="Moisture" data-ml="ഈർപ്പം">Moisture</label>
+
+                            <details class="how-to-check mb-2">
+                                <summary data-en="How to check" data-ml="അറിയാനുള്ള വഴി">How to check</summary>
+                                <p class="mb-0"
+                                   data-en="Squeeze a handful of compost. If crumbly, it is Dry. If moist without dripping, it is Optimal. If water drips out, it is Too Wet."
+                                   data-ml="ഒരു പിടി കമ്പോസ്റ്റ് കയ്യിലെടുത്ത് മുറുക്കി പിഴിയുക. പൊടിപോലെയാണെങ്കിൽ വരണ്ടത്, വെള്ളം ഊറുന്നില്ലെങ്കിൽ കൃത്യമായ നനവ്, വെള്ളം ഊറി വീഴുന്നുണ്ടെങ്കിൽ നനവ് കൂടുതൽ.">
+                                    Squeeze a handful of compost. If crumbly, it is Dry. If moist without dripping, it is Optimal. If water drips out, it is Too Wet.
+                                </p>
+                            </details>
+
+                            <div class="border rounded p-2 bg-white">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="moisture_check" id="m_dry" value="Moisture: Dry" onchange="showQuickAdvice()">
+                                    <label class="form-check-label" for="m_dry" data-en="Dry" data-ml="വരണ്ടത്">Dry</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="moisture_check" id="m_optimal" value="Moisture: Optimal" onchange="showQuickAdvice()">
+                                    <label class="form-check-label" for="m_optimal" data-en="Optimal Moisture" data-ml="കൃത്യമായ നനവ്">Optimal Moisture</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="moisture_check" id="m_wet" value="Moisture: Too Wet" onchange="showQuickAdvice()">
+                                    <label class="form-check-label" for="m_wet" data-en="Too Wet" data-ml="നനവ് കൂടുതൽ">Too Wet</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Temperature Section -->
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold mb-1" data-en="Temperature" data-ml="താപനില">Temperature</label>
+
+                            <details class="how-to-check mb-2">
+                                <summary data-en="How to check" data-ml="അറിയാനുള്ള വഴി">How to check</summary>
+                                <p class="mb-0"
+                                   data-en="Insert a stick into the center of the pile for a few minutes and touch it. If very warm, it is Hot. Otherwise, Warm / Cool."
+                                   data-ml="ഒരു വടി കൂമ്പാരത്തിന്റെ നടുവിലേക്ക് ഇറക്കി കുറച്ചു നേരം വെച്ച് എടുത്ത് തൊട്ടുനോക്കുക. നല്ല ചൂടുണ്ടെങ്കിൽ ചൂട് കൂടുതൽ, അല്ലെങ്കിൽ ചെറിയ ചൂട് / തണുപ്പ്.">
+                                    Insert a stick into the center of the pile for a few minutes and touch it. If very warm, it is Hot. Otherwise, Warm / Cool.
+                                </p>
+                            </details>
+
+                            <div class="border rounded p-2 bg-white">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="temp_check" id="t_hot" value="Temp: Hot" onchange="showQuickAdvice()">
+                                    <label class="form-check-label" for="t_hot" data-en="Hot / Active" data-ml="നല്ല ചൂടുണ്ട്">Hot / Active</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="temp_check" id="t_cool" value="Temp: Warm/Cool" onchange="showQuickAdvice()">
+                                    <label class="form-check-label" for="t_cool" data-en="Warm / Cool" data-ml="ചെറിയ ചൂട് / തണുപ്പ്">Warm / Cool</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Auto Quick Advice Box -->
+                    <div id="quickAdviceBox" class="alert alert-warning small py-2 d-none mb-3"></div>
+
+                    <!-- Observation Notes with Voice-to-Text -->
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fw-bold mb-0">
+                                <span data-en="Observation Notes" data-ml="അധിക കുറിപ്പുകൾ">Observation Notes</span>
+                                <small class="text-muted fw-normal" data-en="(Optional - e.g., turned pile, added water)" data-ml="(നിർബന്ധമില്ല - ഉദാ: ഇന്ന് ഇളക്കി, വെള്ളം തളിച്ചു)">(Optional - e.g., turned pile, added water)</small>
+                            </label>
+                            <div class="d-flex gap-2 align-items-center">
+                                <select id="voiceLang" class="form-select form-select-sm" style="width: auto;">
+                                    <option value="en-US">English</option>
+                                    <option value="ml-IN">മലയാളം</option>
+                                </select>
+                                <button type="button" id="voiceBtn" class="btn btn-outline-danger btn-sm" onclick="startVoiceInput()" data-en="🎤 Speak" data-ml="🎤 സംസാരിക്കുക">
+                                    🎤 Speak
+                                </button>
+                            </div>
+                        </div>
+                        <textarea id="noteInput" name="note" rows="2" class="form-control"
+                                  data-en-placeholder="Type here or click Speak..."
+                                  data-ml-placeholder="ഇവിടെ ടൈപ്പ് ചെയ്യുക അല്ലെങ്കിൽ സംസാരിക്കുക..."
+                                  placeholder="Type here or click Speak..."></textarea>
+                        <small id="voiceStatus" class="text-muted"></small>
+                    </div>
+
+                    <button type="submit" class="btn btn-success px-4 fw-bold" data-en="Save Observation" data-ml="സേവ് ചെയ്യുക">Save Observation</button>
+                </form>
+            </div>
+
+            <!-- Observation History (Progress Log with Real Dataset Reference) -->
+            <h5 class="text-success fw-bold mb-3" data-en="Progress Log" data-ml="പുരോഗതി രേഖകൾ">Progress Log</h5>
+            {% if observations %}
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover">
+                    <thead class="table-success">
+                        <tr>
+                            <th data-en="Date" data-ml="തീയതി">Date</th>
+                            <th data-en="Farmer Observation" data-ml="കർഷകന്റെ നിരീക്ഷണം">Farmer Observation</th>
+                            <th data-en="Dataset Reference Target" data-ml="ഡാറ്റാസെറ്റ് മാനദണ്ഡം">Dataset Reference Target</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for obs in observations %}
+                        <tr>
+                            <td><small>{{ obs.observation_date|date:"d M Y" }}</small></td>
+                            <td>{{ obs.note }}</td>
+                            <td class="small">
+                                {% if reference_target %}
+                                    <strong data-en="Temp:" data-ml="താപനില:">Temp:</strong> {{ reference_target.temp }}<br>
+                                    <strong data-en="Moisture:" data-ml="ഈർപ്പം:">Moisture:</strong> {{ reference_target.moisture }}<br>
+                                    <span class="text-muted">({{ reference_target.source }})</span>
+                                {% else %}
+                                    <span class="text-muted" data-en="No dataset match" data-ml="ഡാറ്റാസെറ്റ് ലഭ്യമല്ല">No dataset match</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-light border text-muted" data-en="No observations recorded yet for this batch." data-ml="ഈ ബാച്ചിന് ഇതുവരെ വിവരങ്ങൾ രേഖപ്പെടുത്തിയിട്ടില്ല.">
+                No observations recorded yet for this batch.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Full Language Toggle Logic (Saves in localStorage across all pages) ---
+    function applyLanguage(lang) {
+        document.querySelectorAll('[data-en]').forEach(el => {
+            el.textContent = el.getAttribute('data-' + lang);
+        });
+        document.querySelectorAll('[data-en-placeholder]').forEach(el => {
+            el.placeholder = el.getAttribute('data-' + lang + '-placeholder');
+        });
+
+        // Database-ൽ നിന്നുള്ള "English (മലയാളം)" വാക്കുകൾ വേർതിരിക്കാൻ
+        document.querySelectorAll('.bilingual').forEach(el => {
+            if (!el.dataset.raw) el.dataset.raw = el.textContent.trim();
+            const match = el.dataset.raw.match(/^(.*?)\s*\((.*?)\)$/);
+            if (match) {
+                el.textContent = (lang === 'en') ? match[1].trim() : match[2].trim();
+            }
+        });
+
+        const langBtn = document.getElementById('langToggle');
+        if (langBtn) {
+            langBtn.textContent = (lang === 'en') ? 'മലയാളം' : 'English';
+        }
+
+        // Sync voice dropdown default language
+        const voiceLang = document.getElementById('voiceLang');
+        if (voiceLang) {
+            voiceLang.value = (lang === 'ml') ? 'ml-IN' : 'en-US';
+        }
+
+        showQuickAdvice();
+    }
+
+    function toggleLanguage() {
+        const current = localStorage.getItem('agricycle_lang') || 'en';
+        const next = (current === 'en') ? 'ml' : 'en';
+        localStorage.setItem('agricycle_lang', next);
+        applyLanguage(next);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const savedLang = localStorage.getItem('agricycle_lang') || 'en';
+        applyLanguage(savedLang);
+    });
+
+    // --- Quick Advice Logic ---
+    function showQuickAdvice() {
+        const lang = localStorage.getItem('agricycle_lang') || 'en';
+        const mEl = document.querySelector('input[name="moisture_check"]:checked');
+        const tEl = document.querySelector('input[name="temp_check"]:checked');
+        const m = mEl ? mEl.value : '';
+        const t = tEl ? tEl.value : '';
+        const box = document.getElementById('quickAdviceBox');
+        let messages = [];
+
+        if (m === 'Moisture: Dry') {
+            messages.push(lang === 'ml' ? "നിർദ്ദേശം: അല്പം വെള്ളം തളിച്ചു കൊടുക്കുക." : "Advice: Sprinkle a little water on the pile.");
+        } else if (m === 'Moisture: Too Wet') {
+            messages.push(lang === 'ml' ? "നിർദ്ദേശം: ഉണങ്ങിയ ഇലകളോ വൈക്കോലോ ചേർത്ത് ഇളക്കുക." : "Advice: Add dry leaves or straw and turn the pile.");
+        } else if (m === 'Moisture: Optimal') {
+            messages.push(lang === 'ml' ? "നിർദ്ദേശം: ഈർപ്പം കൃത്യമാണ്." : "Advice: Moisture level is optimal.");
+        }
+
+        if (t === 'Temp: Hot') {
+            messages.push(lang === 'ml' ? "നിർദ്ദേശം: സൂക്ഷ്മാണുക്കൾ നന്നായി പ്രവർത്തിക്കുന്നു. വായുസഞ്ചാരം ഉറപ്പാക്കുക." : "Advice: Microbes are active. Ensure proper aeration.");
+        } else if (t === 'Temp: Warm/Cool') {
+            messages.push(lang === 'ml' ? "നിർദ്ദേശം: വളം പാകമായിത്തുടങ്ങി, അല്ലെങ്കിൽ ഒന്ന് ഇളക്കി കൊടുക്കുക." : "Advice: Compost is maturing, or turn the pile to reactivate.");
+        }
+
+        if (messages.length > 0) {
+            box.innerHTML = messages.join("<br>");
+            box.classList.remove('d-none');
+        } else {
+            box.classList.add('d-none');
+        }
+    }
+
+    // --- Combine Observation (No hardcoded numbers) ---
+    function combineObservation() {
+        const mEl = document.querySelector('input[name="moisture_check"]:checked');
+        const tEl = document.querySelector('input[name="temp_check"]:checked');
+        const noteInput = document.getElementById('noteInput');
+        let parts = [];
+
+        if (mEl) parts.push(mEl.value);
+        if (tEl) parts.push(tEl.value);
+        if (noteInput.value.trim()) parts.push(noteInput.value.trim());
+
+        noteInput.value = parts.join(" | ");
+    }
+
+    // --- Voice-to-Text ---
+    function startVoiceInput() {
+        const noteInput = document.getElementById('noteInput');
+        const status = document.getElementById('voiceStatus');
+        const voiceBtn = document.getElementById('voiceBtn');
+        const lang = document.getElementById('voiceLang').value;
+        const uiLang = localStorage.getItem('agricycle_lang') || 'en';
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            alert(uiLang === 'ml'
+                ? "നിങ്ങളുടെ ബ്രൗസറിൽ വോയിസ് ടൈപ്പിംഗ് സപ്പോർട്ട് ചെയ്യുന്നില്ല. Google Chrome അല്ലെങ്കിൽ Edge ഉപയോഗിക്കുക."
+                : "Voice typing is not supported in this browser. Please use Google Chrome or Edge.");
+            return;
+        }
+
+        const recognition = new SpeechRecognition();
+        recognition.lang = lang;
+        recognition.interimResults = false;
+
+        recognition.onstart = function() {
+            voiceBtn.classList.replace('btn-outline-danger', 'btn-danger');
+            voiceBtn.textContent = (uiLang === 'ml') ? '🔴 കേൾക്കുന്നു...' : '🔴 Listening...';
+            status.textContent = (uiLang === 'ml') ? 'ഇപ്പോൾ സംസാരിക്കാം...' : 'Listening... Speak now.';
+        };
+
+        recognition.onresult = function(event) {
+            const transcript = event.results[0][0].transcript;
+            noteInput.value = (noteInput.value ? noteInput.value + ' ' : '') + transcript;
+            status.textContent = (uiLang === 'ml') ? '✅ വോയിസ് ടെക്സ്റ്റ് ആയി മാറി!' : '✅ Voice converted to text!';
+        };
+
+        recognition.onerror = function(event) {
+            status.textContent = (uiLang === 'ml')
+                ? '⚠️ ശബ്ദം വ്യക്തമായില്ല, വീണ്ടും ശ്രമിക്കൂ. (' + event.error + ')'
+                : '⚠️ Could not capture voice. Please try again. (' + event.error + ')';
+        };
+
+        recognition.onend = function() {
+            voiceBtn.classList.replace('btn-danger', 'btn-outline-danger');
+            voiceBtn.textContent = (uiLang === 'ml') ? '🎤 സംസാരിക്കുക' : '🎤 Speak';
+        };
+
+        recognition.start();
+    }
+</script>
+</body>
+</html>

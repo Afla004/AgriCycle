@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Compost Management Dashboard - AgriCycle</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f4f9f4;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+        }
+        .hero-header {
+            background-color: #198754;
+            color: white;
+            padding: 28px 20px;
+            text-align: center;
+        }
+        .dashboard-card {
+            max-width: 850px;
+            margin: 20px auto 25px auto;
+            border-radius: 15px;
+            border: none;
+        }
+        .mic-btn-listening {
+            background-color: #dc3545 !important;
+            color: white !important;
+            border-color: #dc3545 !important;
+        }
+    </style>
+</head>
+<body>
+
+<div class="hero-header shadow-sm">
+    <h2 class="fw-bold mb-1">
+        🌱 <span data-en="Compost Management Dashboard" data-ml="കമ്പോസ്റ്റ് മാനേജ്‌മെന്റ് ഡാഷ്‌ബോർഡ്">Compost Management Dashboard</span>
+    </h2>
+    <p class="mb-0"
+       data-en="Your Active Compost Batches & Progress Log"
+       data-ml="നിങ്ങളുടെ സജീവ കമ്പോസ്റ്റ് ബാച്ചുകളും പ്രോഗ്രസ് ലോഗും">
+        Your Active Compost Batches & Progress Log
+    </p>
+</div>
+
+<div class="container mt-3">
+    <div class="d-flex justify-content-between align-items-center mb-3" style="max-width: 850px; margin: auto;">
+        <a href="{% url 'home' %}" class="btn btn-outline-secondary btn-sm"
+           data-en="← Back to Home" data-ml="← ഹോമിലേക്ക് മടങ്ങുക">← Back to Home</a>
+        <div class="d-flex gap-2">
+            <a href="{% url 'history' %}" class="btn btn-outline-success btn-sm"
+               data-en="📜 View History" data-ml="📜 ഹിസ്റ്ററി കാണുക">📜 View History</a>
+            <a href="{% url 'waste_exchange' %}" class="btn btn-outline-success btn-sm" data-en="♻️ Waste Exchange" data-ml="♻️ വേസ്റ്റ് എക്സ്ചേഞ്ച്">♻️ Waste Exchange</a>
+            <button id="langToggle" class="btn btn-outline-success btn-sm fw-bold" onclick="toggleLanguage()">മലയാളം</button>
+        </div>
+    </div>
+
+    {% if messages %}
+        <div style="max-width: 850px; margin: auto;">
+            {% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}success{% endif %} small py-2 mb-3">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <!-- 1. Active Compost Batches (View Only) -->
+    <div class="card shadow dashboard-card">
+        <div class="card-body p-4">
+            <h4 class="fw-bold text-success mb-3">
+                📦 <span data-en="Active Compost Batches" data-ml="സജീവ കമ്പോസ്റ്റ് ബാച്ചുകൾ">Active Compost Batches</span>
+            </h4>
+            {% if batches %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-success">
+                            <tr>
+                                <th data-en="Batch ID" data-ml="ബാച്ച് ഐഡി">Batch ID</th>
+                                <th data-en="Waste Type" data-ml="മാലിന്യ ഇനം">Waste Type</th>
+                                <th data-en="Quantity" data-ml="അളവ്">Quantity</th>
+                                <th data-en="Method" data-ml="രീതി">Method</th>
+                                <th data-en="Stage / Progress" data-ml="ഘട്ടം / പുരോഗതി">Stage / Progress</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for batch in batches %}
+                                <tr>
+                                    <td class="fw-bold">#{{ batch.id }}<br><small class="text-muted">{{ batch.start_date }}</small></td>
+                                    <td class="text-capitalize">{{ batch.waste_type }}</td>
+                                    <td>{{ batch.quantity_kg }} kg</td>
+                                    <td class="text-capitalize">{{ batch.get_method_display }}</td>
+                                    <td style="min-width: 180px;">
+                                        <span class="badge {{ batch.estimated_stage.badge }} mb-1">{{ batch.estimated_stage.status }}</span>
+                                        <div class="progress" style="height: 8px;">
+                                            <div class="progress-bar bg-success" role="progressbar" style="width: {{ batch.estimated_stage.progress }}%;"></div>
+                                        </div>
+                                        <small class="text-muted d-block mt-1">Day {{ batch.days_elapsed }} — {{ batch.estimated_stage.guidance }}</small>
+                                    </td>
+                                </tr>
+                                {% if batch.passport_id %}
+                                    <a href="{% url 'waste_passport' batch.passport_id %}" class="btn btn-outline-success btn-sm" data-en="🎫 QR Passport" data-ml="🎫 QR പാസ്‌പോർട്ട്">🎫 QR Passport</a>
+                                {% endif %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted text-center mb-0 py-3"
+                   data-en="No compost batches created yet."
+                   data-ml="ഇതുവരെ കമ്പോസ്റ്റ് ബാച്ചുകളൊന്നും നിർമ്മിച്ചിട്ടില്ല.">
+                    No compost batches created yet.
+                </p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 2. Progress Log (Farmer-Friendly Radio Buttons + Voice Mic + Instant Advice) -->
+    <div class="card shadow dashboard-card mb-5">
+        <div class="card-body p-4">
+            <h4 class="fw-bold text-success mb-3">
+                📋 <span data-en="Progress Log" data-ml="പ്രോഗ്രസ് ലോഗ്">Progress Log</span>
+            </h4>
+
+            {% if batches %}
+                <form method="POST" class="border rounded p-3 bg-light mb-4">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_log">
+
+                    <!-- Select Batch -->
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold"
+                               data-en="Select Batch" data-ml="ബാച്ച് തിരഞ്ഞെടുക്കുക">Select Batch</label>
+                        <select name="batch_id" class="form-select form-select-sm" required>
+                            {% for batch in batches %}
+                                <option value="{{ batch.id }}">#{{ batch.id }} - {{ batch.waste_type }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <!-- Temperature Radio Buttons -->
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold d-block"
+                                   data-en="How does the pile feel?" data-ml="ചൂട് എങ്ങനെയുണ്ട്?">
+                                How does the pile feel?
+                            </label>
+                            <div class="d-flex flex-wrap gap-2">
+                                <input type="radio" class="btn-check" name="temp_level" id="temp_cool" value="cool" onchange="checkRadioAdvice()">
+                                <label class="btn btn-outline-primary btn-sm" for="temp_cool"
+                                       data-en="❄️ Cool" data-ml="❄️ തണുത്തത്">❄️ Cool</label>
+
+                                <input type="radio" class="btn-check" name="temp_level" id="temp_warm" value="warm" checked onchange="checkRadioAdvice()">
+                                <label class="btn btn-outline-success btn-sm" for="temp_warm"
+                                       data-en="🌤️ Warm" data-ml="🌤️ സാധാരണ ചൂട്">🌤️ Warm</label>
+
+                                <input type="radio" class="btn-check" name="temp_level" id="temp_hot" value="hot" onchange="checkRadioAdvice()">
+                                <label class="btn btn-outline-danger btn-sm" for="temp_hot"
+                                       data-en="🔥 Very Hot" data-ml="🔥 നല്ല ചൂട്">🔥 Very Hot</label>
+                            </div>
+                        </div>
+
+                        <!-- Moisture Radio Buttons -->
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold d-block"
+                                   data-en="How wet is it?" data-ml="ഈർപ്പം എങ്ങനെയുണ്ട്?">
+                                How wet is it?
+                            </label>
+                            <div class="d-flex flex-wrap gap-2">
+                                <input type="radio" class="btn-check" name="moisture_level" id="moist_dry" value="dry" onchange="checkRadioAdvice()">
+                                <label class="btn btn-outline-warning btn-sm" for="moist_dry"
+                                       data-en="🏜️ Dry" data-ml="🏜️ ഉണങ്ങിയത്">🏜️ Dry</label>
+
+                                <input type="radio" class="btn-check" name="moisture_level" id="moist_good" value="moist" checked onchange="checkRadioAdvice()">
+                                <label class="btn btn-outline-success btn-sm" for="moist_good"
+                                       data-en="💧 Moist" data-ml="💧 പാകമായ ഈർപ്പം">💧 Moist</label>
+
+                                <input type="radio" class="btn-check" name="moisture_level" id="moist_wet" value="wet" onchange="checkRadioAdvice()">
+                                <label class="btn btn-outline-info btn-sm" for="moist_wet"
+                                       data-en="🌊 Too Wet" data-ml="🌊 നനവ് കൂടുതൽ">🌊 Too Wet</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Observation Note + Voice Mic -->
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold"
+                               data-en="Progress Note / Observation (Speak or Type)"
+                               data-ml="നിരീക്ഷണം / കുറിപ്പ് (സംസാരിക്കാം അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യാം)">
+                            Progress Note / Observation (Speak or Type)
+                        </label>
+                        <div class="input-group input-group-sm">
+                           <input type="text" id="noteInput" name="note" class="form-control"
+       placeholder="e.g. Smells earthy, turning done..."
+       oninput="checkAdvice(this.value)">
+                            <button type="button" id="micBtn" class="btn btn-outline-success fw-bold" onclick="startVoiceInput()" title="Speak observation">
+                                🎤 <span id="micText">Speak</span>
+                            </button>
+                        </div>
+                        <div id="voiceAdvice" class="alert alert-info py-2 px-3 small mt-2 mb-0 d-none"></div>
+                    </div>
+
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-success btn-sm fw-bold"
+                                data-en="+ Add Progress Log" data-ml="+ പ്രോഗ്രസ് ലോഗ് ചേർക്കുക">
+                            + Add Progress Log
+                        </button>
+                    </div>
+                </form>
+            {% endif %}
+
+            {% if observations %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th data-en="Date" data-ml="തീയതി">Date</th>
+                                <th data-en="Batch" data-ml="ബാച്ച്">Batch</th>
+                                <th data-en="Temp (°C)" data-ml="താപനില">Temp (°C)</th>
+                                <th data-en="Moisture (%)" data-ml="ഈർപ്പം">Moisture (%)</th>
+                                <th data-en="Observation" data-ml="കുറിപ്പ്">Observation</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for obs in observations %}
+                                <tr>
+                                    <td>{{ obs.observation_date }}</td>
+                                    <td class="fw-bold">#{{ obs.batch.id }} (<span class="translate-waste">{{ obs.batch.waste_type }}</span>)</td>
+                                    <td>{{ obs.manual_temp|default:"-" }}</td>
+                                    <td>{{ obs.manual_moisture|default:"-" }}</td>
+                                    <td>{{ obs.note }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted text-center mb-0 py-3"
+                   data-en="No progress logs recorded yet."
+                   data-ml="ഇതുവരെ പ്രോഗ്രസ് ലോഗുകളൊന്നും രേഖപ്പെടുത്തിയിട്ടില്ല.">
+                    No progress logs recorded yet.
+                </p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+<script>
+    const wasteTranslations = {
+        'banana_pseudostem': { en: 'Banana Pseudostem', ml: 'വാഴത്തട' },
+        'coconut_husk': { en: 'Coconut Husk', ml: 'തെങ്ങിൻ തൊണ്ട്' },
+        'rice_straw': { en: 'Rice Straw', ml: 'വൈക്കോൽ' },
+        'sugarcane_bagasse': { en: 'Sugarcane Bagasse', ml: 'കരിമ്പിൻ ചണ്ടി' }
+    };
+
+    function applyLanguage(lang) {
+        document.querySelectorAll('[data-en]').forEach(el => {
+            el.textContent = el.getAttribute('data-' + lang);
+        });
+        document.querySelectorAll('.translate-waste').forEach(el => {
+            if (!el.dataset.raw) el.dataset.raw = el.textContent.trim().toLowerCase();
+            const entry = wasteTranslations[el.dataset.raw];
+            if (entry) el.textContent = entry[lang];
+        });
+        const btn = document.getElementById('langToggle');
+        if (btn) btn.textContent = (lang === 'en') ? 'മലയാളം' : 'English';
+
+        // ഭാഷ മാറ്റുമ്പോൾ ഉപദേശവും ആ ഭാഷയിൽ തന്നെ അപ്ഡേറ്റ് ചെയ്യാൻ
+        checkRadioAdvice();
+    }
+
+    function toggleLanguage() {
+        const current = localStorage.getItem('agricycle_lang') || 'en';
+        const next = (current === 'en') ? 'ml' : 'en';
+        localStorage.setItem('agricycle_lang', next);
+        applyLanguage(next);
+    }
+
+    // റേഡിയോ ബട്ടണുകൾ (Cool/Warm/Hot, Dry/Moist/Wet) ക്ലിക്ക് ചെയ്യുമ്പോൾ ഉപദേശം കാണിക്കാൻ
+    function checkRadioAdvice() {
+        const tempEl = document.querySelector('input[name="temp_level"]:checked');
+        const moistEl = document.querySelector('input[name="moisture_level"]:checked');
+        const box = document.getElementById('voiceAdvice');
+        if (!box) return;
+
+        const lang = localStorage.getItem('agricycle_lang') || 'en';
+        const temp = tempEl ? tempEl.value : '';
+        const moist = moistEl ? moistEl.value : '';
+        let tips = [];
+
+        if (moist === 'dry') {
+            tips.push(lang === 'ml'
+                ? '💧 ഈർപ്പം കുറവാണ് (Dry): അല്പം വെള്ളം തളിച്ചുകൊടുക്കുക, എന്നിട്ട് നന്നായി ഇളക്കുക.'
+                : '💧 Too Dry: Sprinkle some water and turn the pile well.');
+        } else if (moist === 'wet') {
+            tips.push(lang === 'ml'
+                ? '🍂 ഈർപ്പം കൂടുതലാണ് (Too Wet): ഉണങ്ങിയ കരിയിലയോ വൈക്കോലോ ചേർത്ത് നന്നായി ഇളക്കി വായുസഞ്ചാരം കൂട്ടുക.'
+                : '🍂 Too Wet: Add dry leaves/straw and turn the pile to improve airflow.');
+        } else if (moist === 'moist') {
+            tips.push(lang === 'ml'
+                ? '✅ ഈർപ്പം ശരിയായ അളവിലാണ് (Moist).'
+                : '✅ Moisture level is ideal (Moist).');
+        }
+
+        if (temp === 'cool') {
+            tips.push(lang === 'ml'
+                ? '❄️ ചൂട് കുറവാണ് (Cool): കമ്പോസ്റ്റ് ഒന്ന് ഇളക്കിക്കൊടുക്കുക; ആവശ്യമെങ്കിൽ അല്പം പച്ചമാലിന്യങ്ങൾ ചേർക്കുക.'
+                : '❄️ Cool: Turn the pile to add oxygen; add green waste if needed.');
+        } else if (temp === 'hot') {
+            tips.push(lang === 'ml'
+                ? '🔥 ചൂട് കൂടുതലാണ് (Very Hot): അമിത ചൂട് കുറയ്ക്കാൻ നന്നായി ഇളക്കിക്കൊടുക്കുക.'
+                : '🔥 Very Hot: Turn the pile to release excess heat.');
+        } else if (temp === 'warm') {
+            tips.push(lang === 'ml'
+                ? '🌡️ ചൂട് കൃത്യമായ അളവിലാണ് (Warm).'
+                : '🌡️ Temperature is ideal (Warm).');
+        }
+
+        if (tips.length > 0) {
+            box.innerHTML = tips.join('<br>');
+            box.classList.remove('d-none');
+        } else {
+            box.classList.add('d-none');
+        }
+    }
+
+    // ടൈപ്പ് ചെയ്യുന്ന കുറിപ്പിനെ അടിസ്ഥാനമാക്കി ഉപദേശം കാണിക്കാൻ
+    function checkAdvice(text) {
+        const box = document.getElementById('voiceAdvice');
+        if (!box) return;
+        const t = (text || '').toLowerCase();
+        const lang = localStorage.getItem('agricycle_lang') || 'en';
+        let extra = [];
+
+        if (t.includes('dry') || t.includes('ഉണക്ക')) {
+            extra.push(lang === 'ml' ? '💧 അല്പം വെള്ളം തളിച്ചുകൊടുക്കുക.' : '💧 Sprinkle some water.');
+        }
+        if (t.includes('wet') || t.includes('നനവ്')) {
+            extra.push(lang === 'ml' ? '🍂 ഉണങ്ങിയ കരിയിലയോ വൈക്കോലോ ചേർക്കുക.' : '🍂 Add dry leaves or straw.');
+        }
+        if (t.includes('smell') || t.includes('ഗന്ധം') || t.includes('നാറ്റം')) {
+            extra.push(lang === 'ml' ? '🌀 ദുർഗന്ധം മാറാൻ നന്നായി ഇളക്കുകയും കരിയില ചേർക്കുകയും ചെയ്യുക.' : '🌀 Turn the pile and add dry brown material to fix odor.');
+        }
+
+        if (extra.length > 0) {
+            box.innerHTML = extra.join('<br>');
+            box.classList.remove('d-none');
+        } else {
+            checkRadioAdvice();
+        }
+    }
+
+    // മൈക്ക് ബട്ടൺ (Voice Input)
+    function startVoiceInput() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            alert('Voice input is not supported in this browser. Please use Google Chrome.');
+            return;
+        }
+        const recognition = new SpeechRecognition();
+        const lang = localStorage.getItem('agricycle_lang') || 'en';
+        recognition.lang = (lang === 'ml') ? 'ml-IN' : 'en-US';
+        const micBtn = document.getElementById('micBtn');
+        const micText = document.getElementById('micText');
+
+        recognition.onstart = () => {
+            micBtn.classList.add('mic-btn-listening');
+            if (micText) micText.textContent = (lang === 'ml') ? 'കേൾക്കുന്നു...' : 'Listening...';
+        };
+        recognition.onresult = (event) => {
+            const transcript = event.results[0][0].transcript;
+            const input = document.getElementById('noteInput');
+            input.value = transcript;
+            checkAdvice(transcript);
+        };
+        recognition.onend = () => {
+            micBtn.classList.remove('mic-btn-listening');
+            if (micText) micText.textContent = (lang === 'ml') ? 'സംസാരിക്കുക' : 'Speak';
+        };
+        recognition.start();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        applyLanguage(localStorage.getItem('agricycle_lang') || 'en');
+    });
+</script>
+</body>
+</html>

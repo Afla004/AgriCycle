@@ -1,0 +1,13 @@
+method,day_min,day_max,stage_name,temp_range_c,moisture_range_pct,source
+aerobic,0,7,Mesophilic Phase,30-45,50-60,FAO Composting Manual
+aerobic,8,30,Thermophilic (Active),55-65,50-60,FAO Composting Manual
+aerobic,31,60,Curing / Maturing,25-35,40-50,FAO Composting Manual
+vermicompost,0,15,Pre-decomposition,30-38,60-70,ICAR/KAU Standard
+vermicompost,16,45,Active Vermicomposting,25-32,65-75,ICAR/KAU Standard
+vermicompost,46,60,Maturation & Harvest,22-28,50-60,ICAR/KAU Standard
+pit,0,15,Initial Breakdown,30-45,55-65,FAO Composting Manual
+pit,16,60,Active Pit Decomposition,40-55,50-60,FAO Composting Manual
+pit,61,90,Maturation / Curing,25-35,40-50,FAO Composting Manual
+bin,0,10,Mesophilic Phase,30-42,50-60,KAU Aerobic Bin Standard
+bin,11,35,Active Decomposition,45-58,50-60,KAU Aerobic Bin Standard
+bin,36,60,Curing / Maturing,25-32,40-50,KAU Aerobic Bin Standard

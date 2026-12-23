@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Compost Batch - AgriCycle</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f9f4; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        .hero-header { background-color: #198754; color: white; padding: 28px 20px; text-align: center; }
+        .dashboard-card { max-width: 700px; margin: 25px auto; border-radius: 15px; border: none; }
+        .waste-badge { background-color: #e9f5ee; border: 1.5px solid #198754; color: #146c43; font-weight: 700; padding: 10px 14px; border-radius: 8px; }
+    </style>
+</head>
+<body>
+
+<div class="hero-header shadow-sm">
+    <h2 class="fw-bold mb-1">🌱 Create New Compost Batch</h2>
+</div>
+
+<div class="container mt-3">
+    <div style="max-width: 700px; margin: auto;">
+        <a href="{% url 'home' %}" class="btn btn-outline-secondary btn-sm mb-3">← Back to Home</a>
+    </div>
+
+    <div class="card shadow dashboard-card">
+        <div class="card-body p-4">
+            <form method="POST">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Waste Type</label>
+                    <input type="hidden" name="waste_type" value="{{ waste_type }}">
+                    <div class="waste-badge d-flex justify-content-between align-items-center">
+                        <span>{{ waste_type|title }}</span>
+                        <span class="badge bg-success">Auto-Detected</span>
+                    </div>
+                </div>
+
+                {% if temp or moisture or days %}
+                <div class="row g-2 mb-3">
+                    <div class="col-4">
+                        <label class="form-label small fw-bold mb-1">Temperature (°C)</label>
+                        <input type="text" class="form-control bg-light form-control-sm" value="{{ temp }}" readonly>
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-bold mb-1">Moisture (%)</label>
+                        <input type="text" class="form-control bg-light form-control-sm" value="{{ moisture }}" readonly>
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-bold mb-1">Age (Days)</label>
+                        <input type="text" class="form-control bg-light form-control-sm" value="{{ days }}" readonly>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Quantity (kg)</label>
+                    <input type="number" step="0.1" name="quantity" class="form-control" placeholder="e.g. 50" required>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Composting Method</label>
+                    <select name="method" class="form-select" required>
+                        <option value="aerobic">Aerobic / Pile Composting</option>
+                        <option value="vermi">Vermicomposting</option>
+                        <option value="pit">Pit Composting</option>
+                        <option value="bin">Bin / Drum Composting</option>
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Start Date</label>
+                    <input type="date" name="start_date" class="form-control" required>
+                </div>
+
+                <button type="submit" class="btn btn-success w-100 fw-bold py-2">Start Compost Batch</button>
+            </form>
+        </div>
+    </div>
+</div>
+</body>
+</html>

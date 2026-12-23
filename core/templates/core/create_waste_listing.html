@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Publish Waste Listing - AgriCycle</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f9f4; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-success shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="{% url 'waste_exchange' %}">♻️ AgriCycle Exchange</a>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'waste_exchange' %}" class="btn btn-outline-light btn-sm" data-en="← Back to Exchange" data-ml="← എക്സ്ചേഞ്ചിലേക്ക് മടങ്ങുക">← Back to Exchange</a>
+            <button id="langToggle" class="btn btn-light btn-sm fw-bold text-success" onclick="toggleLanguage()">മലയാളം</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container my-4" style="max-width: 650px;">
+    <div class="card shadow-sm border-0 p-4">
+        <h4 class="fw-bold text-success mb-3" data-en="📢 Publish Agricultural Waste" data-ml="📢 കാർഷിക മാലിന്യം ലിസ്റ്റ് ചെയ്യുക">📢 Publish Agricultural Waste</h4>
+       <form method="POST" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label fw-bold" data-en="Category" data-ml="വിഭാഗം">Category</label>
+                <select name="category" class="form-select" required>
+                    {% for val, label in categories %}
+                        <option value="{{ val }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-bold" data-en="Quantity (kg)" data-ml="അളവ് (kg)">Quantity (kg)</label>
+                    <input type="number" step="0.1" name="quantity_kg" class="form-control" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold" data-en="Expected Price (₹)" data-ml="പ്രതീക്ഷിക്കുന്ന വില (₹)">Expected Price (₹)</label>
+                    <input type="number" step="0.01" name="expected_price" class="form-control" required>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold" data-en="Location" data-ml="സ്ഥലം">Location</label>
+                <input type="text" name="location" class="form-control" placeholder="e.g., Palakkad, Kerala" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold" data-en="Condition" data-ml="അവസ്ഥ">Condition</label>
+                <input type="text" name="condition" class="form-control" placeholder="e.g., Fresh, Sun-dried, Shredded" required>
+            </div>
+             <div class="mb-3">
+                <label class="form-label fw-bold" data-en="Image (optional)" data-ml="ചിത്രം (ഓപ്ഷണൽ)">Image (optional)</label>
+                <input type="file" name="image" class="form-control" accept="image/*">
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold" data-en="Description (optional)" data-ml="വിവരണം (ഓപ്ഷണൽ)">Description (optional)</label>
+                <textarea name="description" class="form-control" rows="3"></textarea>
+            </div>
+           
+            <button type="submit" class="btn btn-success w-100 fw-bold" data-en="Publish Listing" data-ml="പ്രസിദ്ധീകരിക്കുക">Publish Listing</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    function applyLanguage(lang) {
+        document.querySelectorAll('[data-en]').forEach(el => {
+            el.textContent = el.getAttribute('data-' + lang);
+        });
+        const btn = document.getElementById('langToggle');
+        if (btn) btn.textContent = (lang === 'en') ? 'മലയാളം' : 'English';
+    }
+    function toggleLanguage() {
+        const current = localStorage.getItem('agricycle_lang') || 'en';
+        const next = (current === 'en') ? 'ml' : 'en';
+        localStorage.setItem('agricycle_lang', next);
+        applyLanguage(next);
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        applyLanguage(localStorage.getItem('agricycle_lang') || 'en');
+    });
+</script>
+</body>
+</html>

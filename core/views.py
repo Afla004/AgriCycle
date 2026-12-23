@@ -1,232 +1,543 @@
-import os
-import json
-import numpy as np
-import random
+from .models import WasteListing, WasteEnquiry
 import csv
-import tensorflow as tf
-from django.shortcuts import render
+import os
+import io
+import qrcode
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.urls import reverse
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+import numpy as np
 from django.conf import settings
-from django.http import JsonResponse
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
 from django.core.files.storage import FileSystemStorage
+from django.shortcuts import redirect, render
 
-# Load model and class names
-MODEL_PATH = os.path.join(settings.BASE_DIR, 'agricycle_model.keras')
-CLASS_NAMES_PATH = os.path.join(settings.BASE_DIR, 'class_names.json')
+from .models import (
+    CompostBatch,
+    CompostCheck,
+    CompostObservation,
+    UserProfile,
+    WasteAnalysis,
+)
 
-model = tf.keras.models.load_model(MODEL_PATH)
-with open(CLASS_NAMES_PATH, 'r') as f:
-    CLASS_NAMES = json.load(f)
+# ==========================================
+# LOAD AI MODEL (agricycle_model.keras)
+# ==========================================
+CLASS_NAMES = [
+    'banana_pseudostem',
+    'coconut_husk',
+    'rice_straw',
+    'sugarcane_bagasse',
+]
 
-# Waste titles and Upcycle/Reuse ideas (English + Malayalam)
-WASTE_INFO = {
-    'coconut_husk': {
-        'title': 'Coconut Husk (തെങ്ങിൻ തൊണ്ട്)',
-        'uses': 'Coir fiber (ചകിരി), Cocopeat for gardening (ചകിരിച്ചോർ), Ropes & mats (കയർ ഉൽപ്പന്നങ്ങൾ), Organic manure (ജൈവവളം).',
-        'is_compostable': True,
-    },
-    'banana_pseudostem': {
-        'title': 'Banana Pseudostem (വാഴത്തട)',
-        'uses': 'Banana fiber (വാഴനാര്), Eco-friendly paper (പേപ്പർ), Disposable plates (പ്ലേറ്റുകൾ), Handicrafts (കരകൗശല വസ്തുക്കൾ), Natural fertilizer (പ്രകൃതിദത്ത വളം).',
-        'is_compostable': True,
-    },
-    'rice_straw': {
-        'title': 'Rice Straw (വൈക്കോൽ)',
-        'uses': 'Mushroom cultivation (കൂൺ കൃഷി), Cattle feed (കന്നുകാലി തീറ്റ), Biogas (ബയോഗ്യാസ്), Biodegradable plates (ബയോ-ഡിഗ്രേഡബിൾ പ്ലേറ്റുകൾ).',
-        'is_compostable': True,
-    },
-    'sugarcane_bagasse': {
-        'title': 'Sugarcane Bagasse (കരിമ്പിൻ ചണ്ടി)',
-        'uses': 'Eco-friendly plates & cups (പരിസ്ഥിതി സൗഹൃദ പ്ലേറ്റുകളും കപ്പുകളും), Paper pulp (പേപ്പർ പൾപ്പ്), Biofuel (ബയോഫ്യൂവൽ).',
-        'is_compostable': False,
-    }
-}
+_model = None
 
+
+def get_ai_model():
+    global _model
+    if _model is None:
+        from tensorflow.keras.models import load_model
+
+        possible_paths = [
+            os.path.join(settings.BASE_DIR, 'agricycle_model.keras'),
+            os.path.join(settings.BASE_DIR, 'core', 'agricycle_model.keras'),
+            os.path.join(settings.BASE_DIR, 'models', 'agricycle_model.keras'),
+        ]
+        for path in possible_paths:
+            if os.path.exists(path):
+                _model = load_model(path)
+                break
+        if _model is None:
+            raise FileNotFoundError(
+                'agricycle_model.keras not found in project folder! Please check its location.'
+            )
+    return _model
+
+
+def predict_waste(image_path):
+    from tensorflow.keras.preprocessing import image
+
+    model = get_ai_model()
+    img = image.load_img(image_path, target_size=(224, 224))
+    img_array = image.img_to_array(img)
+
+    # Test-Time Augmentation (Original + Horizontal Flip)
+    img_orig = np.expand_dims(img_array, axis=0)
+    img_flip = np.expand_dims(np.fliplr(img_array), axis=0)
+
+    pred_orig = model.predict(img_orig, verbose=0)[0]
+    pred_flip = model.predict(img_flip, verbose=0)[0]
+
+    avg_pred = (pred_orig + pred_flip) / 2.0
+    print("TTA PREDICTIONS:", avg_pred)
+
+    idx = int(np.argmax(avg_pred))
+    predicted_class = CLASS_NAMES[idx]
+    confidence = round(float(np.max(avg_pred)) * 100, 1)
+    return predicted_class, confidence
+
+
+# ==========================================
+# HOME PAGE (ലോഗിൻ ചെയ്തവർക്ക് മാത്രം)
+# ==========================================
+@login_required(login_url='login')
 def home(request):
     context = {}
+
     if request.method == 'POST':
-        # Step 1: Upload image and run AI classification
-        if request.FILES.get('waste_image'):
-            uploaded_file = request.FILES['waste_image']
+        uploaded_file = request.FILES.get('waste_image') or request.FILES.get('image')
+        predicted_class = request.POST.get('predicted_class')
+        confidence = request.POST.get('confidence')
+        file_url = request.POST.get('file_url') or request.POST.get('image_url')
+        condition = request.POST.get('condition')
+
+        # Step 1: Image Upload & AI Prediction
+        if uploaded_file:
             fs = FileSystemStorage()
             filename = fs.save(uploaded_file.name, uploaded_file)
             file_url = fs.url(filename)
-            file_path = fs.path(filename)
-
-            img = tf.keras.utils.load_img(file_path, target_size=(224, 224))
-            img_array = tf.keras.utils.img_to_array(img)
-            img_array = np.expand_dims(img_array, axis=0)
-
-            predictions = model.predict(img_array)
-            predicted_index = np.argmax(predictions[0])
-            predicted_class = CLASS_NAMES[predicted_index]
-            confidence = round(float(np.max(predictions[0])) * 100, 2)
-
-            info = WASTE_INFO.get(predicted_class, {
-                'title': predicted_class,
-                'uses': 'Can be reused or upcycled (റീയൂസ് / അപ്‌സൈക്കിൾ ചെയ്യാം).',
-                'is_compostable': True
-            })
-
-            context = {
-                'step': 'select_condition',
-                'file_url': file_url,
-                'predicted_class': predicted_class,
-                'prediction': info['title'],
-                'reuse_suggestions': info['uses'],
-                'confidence': confidence,
-            }
-
-        # Step 2: Filter CSV data by selected condition and show recommendation
-        elif request.POST.get('condition'):
-            condition = request.POST.get('condition')
-            predicted_class = request.POST.get('predicted_class')
-            file_url = request.POST.get('file_url')
-            confidence = request.POST.get('confidence')
-
-            info = WASTE_INFO.get(predicted_class, {
-                'title': predicted_class,
-                'uses': 'Can be reused or upcycled (റീയൂസ് / അപ്‌സൈക്കിൾ ചെയ്യാം).',
-                'is_compostable': True
-            })
-
-            sensor_data = None
-            csv_path = os.path.join(settings.BASE_DIR, 'Compost Data.csv')
+            full_image_path = fs.path(filename)
 
             try:
-                with open(csv_path, mode='r', encoding='utf-8-sig') as file:
-                    reader = list(csv.DictReader(file))
-                    filtered_rows = []
-
-                    for r in reader:
-                        try:
-                            d = int(float(r.get('Day', 0)))
-                            if condition == 'fresh' and d <= 3:
-                                filtered_rows.append(r)
-                            elif condition == 'partial' and 4 <= d <= 10:
-                                filtered_rows.append(r)
-                            elif condition == 'old' and d > 10:
-                                filtered_rows.append(r)
-                        except ValueError:
-                            continue
-
-                    if filtered_rows:
-                        row = random.choice(filtered_rows)
-                        temp = float(row.get('Temperature', 0))
-                        moisture = float(row.get('MC(%)', 0))
-                        days = int(float(row.get('Day', 0)))
-                        sensor_data = {'temp': temp, 'moisture': moisture, 'days': days}
-                    else:
-                        if condition == 'fresh':
-                            sensor_data = {'temp': round(random.uniform(26.0, 30.0), 1), 'moisture': round(random.uniform(45.0, 60.0), 1), 'days': random.randint(1, 3)}
-                        elif condition == 'partial':
-                            sensor_data = {'temp': round(random.uniform(32.0, 42.0), 1), 'moisture': round(random.uniform(50.0, 65.0), 1), 'days': random.randint(4, 10)}
-                        else:
-                            sensor_data = {'temp': round(random.uniform(45.0, 58.0), 1), 'moisture': round(random.uniform(40.0, 55.0), 1), 'days': random.randint(11, 30)}
+                predicted_class, confidence = predict_waste(full_image_path)
+                if confidence < 75.0:
+                    messages.warning(
+                        request,
+                        'AI confidence is low. Please verify the image or upload a clearer photo. '
+                        '(കൃത്യത കുറവാണ്. ദയവായി കൂടുതൽ വ്യക്തമായ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക.)',
+                    )
             except Exception as e:
-                sensor_data = {
-                    'temp': 28.0,
-                    'moisture': 48.0,
-                    'days': 2 if condition == 'fresh' else (7 if condition == 'partial' else 18)
-                }
+                messages.error(request, f'AI Prediction error: {e}')
+                predicted_class = None
+                confidence = None
 
-            # Condition-based recommendation (English + Malayalam)
+        context['predicted_class'] = predicted_class
+        context['confidence'] = confidence
+        context['file_url'] = file_url
+        context['image_url'] = file_url
+        context['condition'] = condition
+
+        # Step 2: Age / Condition Selection
+        if condition and predicted_class:
             if condition == 'fresh':
-                condition_label = "Fresh (ഫ്രഷ് - 0–3 Days)"
+                days = 2
+                condition_label = 'Fresh (ഫ്രഷ് - 0–3 Days)'
                 recommendation = (
-                    "Since this waste is fresh, it is best suited for Upcycling into new products. "
-                    "(ഇത് നല്ല ഫ്രഷ് ആയതിനാൽ പുതിയ ഉൽപ്പന്നങ്ങൾ (Upcycle) ഉണ്ടാക്കാനാണ് ഏറ്റവും അനുയോജ്യം.)"
+                    'This waste is fresh. Best suited for Upcycling / Reuse / Fibre Recovery. '
+                    '(ഇത് പുതിയ മാലിന്യമാണ്. അപ്‌സൈക്ലിംഗിനും റീയൂസിനും ഏറ്റവും അനുയോജ്യം.)'
                 )
             elif condition == 'partial':
-                condition_label = "Partially Aged (കുറച്ച് പഴകിയത് - 4–10 Days)"
+                days = 9
+                condition_label = 'Partially Aged (കുറച്ച് പഴകിയത് - 4–10 Days)'
                 recommendation = (
-                    "This waste is partially aged. You can either Upcycle it or Compost it based on your preference. "
-                    "(ഇത് അല്പം പഴകിയതാണ്. അതിനാൽ അപ്‌സൈക്കിൾ ചെയ്യാനും കമ്പോസ്റ്റ് ആക്കാനും സാധിക്കും. നിങ്ങളുടെ ഇഷ്ടം പോലെ തിരഞ്ഞെടുക്കാം.)"
+                    'This waste is partially aged. You can either Upcycle it or Compost it based on your preference. '
+                    '(ഇത് അല്പം പഴകിയതാണ്. അപ്‌സൈക്കിൾ ചെയ്യാനും കമ്പോസ്റ്റ് ആക്കാനും സാധിക്കും.)'
                 )
             else:
-                condition_label = "Decaying / Old (അഴുകിയത് / പഴകിയത് - 11+ Days)"
+                days = 15
+                condition_label = 'Decaying / Old (അഴുകിയത് / പഴകിയത് - 11+ Days)'
                 recommendation = (
-                    "Since this waste is old/decaying, Composting is the best option. "
-                    "(ഇത് കൂടുതൽ പഴകിയതും അഴുകിത്തുടങ്ങിയതുമായതിനാൽ ജൈവവളം (Compost) ആക്കാനാണ് ഏറ്റവും അനുയോജ്യം.)"
+                    'This waste is decaying. Composting is strongly recommended. '
+                    '(ഇത് അഴുകിത്തുടങ്ങിയതാണ്. കമ്പോസ്റ്റ് ആക്കുന്നതാണ് ഏറ്റവും നല്ലത്.)'
                 )
 
-            context = {
-                'step': 'show_result',
-                'file_url': file_url,
-                'predicted_class': predicted_class,
-                'prediction': info['title'],
-                'reuse_suggestions': info['uses'],
-                'confidence': confidence,
-                'condition': condition,
-                'condition_label': condition_label,
-                'sensor_data': sensor_data,
-                'recommendation': recommendation,
-            }
+            temp, moisture = 35.0, 50.0
+            csv_path = os.path.join(settings.BASE_DIR, 'Compost Data.csv')
+            if os.path.exists(csv_path):
+                with open(csv_path, mode='r', encoding='utf-8-sig') as file:
+                    reader = list(csv.DictReader(file))
+                    filtered = [r for r in reader if str(r.get('Day', '')).strip() == str(days)]
+                    if filtered:
+                        row = filtered[0]
+                        temp = round(float(row.get('Temperature', temp)), 2)
+                        moisture = round(float(row.get('MC(%)', moisture)), 2)
+
+            context['sensor_data'] = {'temp': temp, 'moisture': moisture, 'days': days}
+            context['recommendation'] = recommendation
+
+            WasteAnalysis.objects.create(
+                user=request.user,
+                waste_type=predicted_class,
+                confidence=float(confidence or 0.0),
+                condition=condition_label,
+                temperature=temp,
+                moisture=moisture,
+                days=days,
+                recommendation=recommendation,
+                image_url=file_url or '',
+            )
 
     return render(request, 'core/home.html', context)
 
-def compost_monitor(request):
-    result = None
-    initial_data = {
-        'temp': request.GET.get('temp', ''),
-        'moisture': request.GET.get('moisture', ''),
-        'days': request.GET.get('days', ''),
-    }
+
+# ==========================================
+# AUTHENTICATION & PROFILE
+# ==========================================
+def register_view(request):
+    if request.user.is_authenticated:
+        return redirect('home')
 
     if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        email = request.POST.get('email', '').strip()
+        password = request.POST.get('password', '')
+        confirm_password = request.POST.get('confirm_password', '')
+        role = request.POST.get('role', 'farmer')
+        phone = request.POST.get('phone', '').strip()
+        location = request.POST.get('location', '').strip()
+
+        if password != confirm_password:
+            messages.error(request, 'Passwords do not match! (പാസ്‌വേഡുകൾ പൊരുത്തപ്പെടുന്നില്ല!)')
+            return render(request, 'core/register.html')
+
+        if User.objects.filter(username=username).exists():
+            messages.error(request, 'Username already taken! (ഈ യൂസർനെയിം നിലവിലുണ്ട്!)')
+            return render(request, 'core/register.html')
+
+        user = User.objects.create_user(username=username, email=email, password=password)
+        UserProfile.objects.create(user=user, role=role, phone=phone, location=location)
+
+        messages.success(
+            request,
+            'Account created successfully! Please login. (അക്കൗണ്ട് വിജയകരമായി നിർമ്മിച്ചു! ദയവായി ലോഗിൻ ചെയ്യുക.)',
+        )
+        return redirect('login')
+
+    return render(request, 'core/register.html')
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('home')
+
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '')
+
+        user = authenticate(request, username=username, password=password)
+        if user is not None:
+            login(request, user)
+            if user.is_superuser or (hasattr(user, 'profile') and user.profile.role == 'admin'):
+                return redirect('admin_dashboard')
+            return redirect('home')
+        else:
+            messages.error(request, 'Invalid username or password! (യൂസർനെയിം അല്ലെങ്കിൽ പാസ്‌വേഡ് തെറ്റാണ്!)')
+
+    return render(request, 'core/login.html')
+
+
+def logout_view(request):
+    logout(request)
+    return redirect('login')
+
+
+@login_required(login_url='login')
+def profile_view(request):
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+
+    if request.method == 'POST':
+        request.user.email = request.POST.get('email', '').strip()
+        request.user.first_name = request.POST.get('first_name', '').strip()
+        request.user.save()
+
+        profile.phone = request.POST.get('phone', '').strip()
+        profile.location = request.POST.get('location', '').strip()
+        profile.save()
+
+        messages.success(request, 'Profile updated successfully! (പ്രൊഫൈൽ അപ്‌ഡേറ്റ് ചെയ്തു!)')
+        return redirect('profile')
+
+    return render(request, 'core/profile.html', {'profile': profile})
+
+@login_required(login_url='login')
+def admin_dashboard(request):
+    is_admin = request.user.is_superuser or (hasattr(request.user, 'profile') and request.user.profile.role == 'admin')
+    if not is_admin:
+        messages.error(request, 'Access denied! Admins only. (അഡ്മിന് മാത്രമേ പ്രവേശനമുള്ളൂ!)')
+        return redirect('home')
+
+    # അഡ്മിനെ ഒഴിവാക്കി സാധാരണ യൂസർമാരെ മാത്രം എടുക്കുന്നു
+    users = User.objects.filter(is_superuser=False, is_staff=False).order_by('-last_login')
+    analyses = WasteAnalysis.objects.select_related('user').all().order_by('-created_at')
+    batches = CompostBatch.objects.select_related('user').all().order_by('-id')
+
+    user_overview = []
+    for u in users:
+        u_batches_count = sum(1 for b in batches if b.user_id == u.id)
+        u_analyses_count = sum(1 for a in analyses if a.user_id == u.id)
+        user_overview.append({
+            'username': u.username,
+            'is_active': u.is_active,
+            'is_composting': u_batches_count > 0,
+            'batches_count': u_batches_count,
+            'analyses_count': u_analyses_count,
+            'last_login': u.last_login,
+        })
+        exchange_listings = WasteListing.objects.select_related('seller').all().order_by('-created_at')
+
+    context = {
+        'user_overview': user_overview,
+        'total_users': users.count(),
+        'active_users_count': users.filter(is_active=True).count(),
+        'total_analyses': analyses.count(),
+        'total_batches': batches.count(),
+        'analyses': analyses,
+        'batches': batches,
+        'exchange_listings': exchange_listings,
+    }
+    return render(request, 'core/admin_dashboard.html', context)
+# ==========================================
+# COMPOST DASHBOARD (VIEW ONLY BY DEFAULT)
+# ==========================================
+# 1. VIEW ONLY: മുകളിലെ "Compost Batches" ബട്ടൺ വഴി വരുമ്പോൾ (Create Form ഒരിക്കലും വരില്ല)
+@login_required(login_url='login')
+
+def compost_dashboard(request):
+    if request.method == 'POST' and request.POST.get('action') == 'add_log':
+        batch_id = request.POST.get('batch_id')
+        note = request.POST.get('note', '').strip()
+        temp_level = request.POST.get('temp_level', 'warm')
+        moisture_level = request.POST.get('moisture_level', 'moist')
+
+        # Radio button choices -> Backend numeric values
+        temp_map = {'cool': 28.0, 'warm': 42.0, 'hot': 58.0}
+        moist_map = {'dry': 30.0, 'moist': 55.0, 'wet': 75.0}
+
         try:
-            temp = float(request.POST.get('temperature', 0))
-            moisture = float(request.POST.get('moisture', 0))
-            days = int(float(request.POST.get('days', 0)))
-            initial_data = {'temp': temp, 'moisture': moisture, 'days': days}
+            batch = CompostBatch.objects.get(id=batch_id, user=request.user)
+            CompostObservation.objects.create(
+                batch=batch,
+                note=note,
+                manual_temp=temp_map.get(temp_level, 42.0),
+                manual_moisture=moist_map.get(moisture_level, 55.0),
+            )
+            messages.success(request, 'Progress log added successfully! (പ്രോഗ്രസ് ലോഗ് ചേർത്തു!)')
+        except Exception as e:
+            messages.error(request, f'Could not add progress log: {e}')
+        return redirect('compost_dashboard')
 
-            # Rule-based compost evaluation
-            if days < 10 and 20 <= temp <= 40:
-                stage = "Mesophilic Phase (തുടക്ക ഘട്ടം)"
-                status = "Not Mature (ആരംഭ ഘട്ടം)"
-                badge_class = "bg-info"
-                advice = "സൂക്ഷ്മാണുക്കൾ പ്രവർത്തിച്ചു തുടങ്ങുന്ന ഘട്ടമാണ്. ഈർപ്പം 50–60% നിലനിർത്തുക."
-            elif 45 <= temp <= 65:
-                stage = "Thermophilic Phase (ചൂട് കൂടുന്ന ഘട്ടം)"
-                status = "Active Composting (സജീവ ഘട്ടം)"
-                badge_class = "bg-warning text-dark"
-                advice = "അണുക്കളും കളവിത്തുകളും നശിക്കുന്ന പ്രധാന ഘട്ടം. വായുസഞ്ചാരം ഉറപ്പാക്കാൻ ഇടയ്ക്ക് ഇളക്കി കൊടുക്കുക."
-            elif 25 <= temp <= 35 and 40 <= moisture <= 55 and days >= 30:
-                stage = "Curing / Mature Phase (പാകമായ ഘട്ടം)"
-                status = "Ready to Use! (വളം ഉപയോഗിക്കാൻ തയ്യാറാണ്)"
-                badge_class = "bg-success"
-                advice = "കമ്പോസ്റ്റ് പൂർണ്ണമായും പാകമായി. ഇത് നേരിട്ട് കൃഷിക്ക് ജൈവവളമായി ഉപയോഗിക്കാം."
-            else:
-                stage = "Cooling / Transition Phase (തണുക്കുന്ന ഘട്ടം)"
-                status = "In Progress (പാകമായിക്കൊണ്ടിരിക്കുന്നു)"
-                badge_class = "bg-secondary"
-                advice = "താപനിലയും ഈർപ്പവും ശ്രദ്ധിക്കുക. വരണ്ടുപോയെങ്കിൽ അല്പം വെള്ളം തളിക്കുക, ഈർപ്പം കൂടുതലെങ്കിൽ ഉണങ്ങിയ ഇലകൾ/വൈക്കോൽ ചേർക്കുക."
+    batches = CompostBatch.objects.filter(user=request.user).order_by('-id')
+    observations = (
+        CompostObservation.objects.select_related('batch')
+        .filter(batch__user=request.user)
+        .order_by('-id')
+    )
+    return render(request, 'core/compost_dashboard.html', {
+        'show_create_form': False,
+        'batches': batches,
+        'observations': observations,
+    })
 
-            result = {
-                'temp': temp,
-                'moisture': moisture,
-                'days': days,
-                'stage': stage,
-                'status': status,
-                'badge_class': badge_class,
-                'advice': advice,
-            }
-        except ValueError:
-            pass
+# 2. CREATE ONLY: Home-ൽ ഫോട്ടോ അനലൈസ് ചെയ്ത് "Create Compost Batch →" ക്ലിക്ക് ചെയ്യുമ്പോൾ മാത്രം
+@login_required(login_url='login')
 
-    return render(request, 'core/compost.html', {'result': result, 'initial_data': initial_data})
+def create_compost_batch(request):
+    waste_type = request.GET.get('waste_type', '').strip()
+    temp = request.GET.get('temp', '').strip()
+    moisture = request.GET.get('moisture', '').strip()
+    days = request.GET.get('days', '').strip()
 
-def get_real_sensor_data(request):
-    csv_path = os.path.join(settings.BASE_DIR, 'Compost Data.csv')
+    if request.method == 'POST':
+        b_waste_type = request.POST.get('waste_type', waste_type).strip()
+        quantity = request.POST.get('quantity', '0').strip()
+        method = request.POST.get('method', 'aerobic').strip()
+        start_date = request.POST.get('start_date', '').strip()
+        try:
+            CompostBatch.objects.create(
+                user=request.user,
+                waste_type=b_waste_type,
+                quantity_kg=float(quantity or 0),
+                method=method,
+                start_date=start_date,
+            )
+            messages.success(request, 'Compost batch created successfully! (കമ്പോസ്റ്റ് ബാച്ച് വിജയകരമായി ആരംഭിച്ചു!)')
+            return redirect('compost_dashboard')
+        except Exception as e:
+            messages.error(request, f'Could not save batch: {e}')
 
-    try:
-        with open(csv_path, mode='r', encoding='utf-8-sig') as file:
-            reader = list(csv.DictReader(file))
-            row = random.choice(reader)
+    return render(request, 'core/create_compost_batch.html', {
+    'waste_type': waste_type,
+    'temp': temp,
+    'moisture': moisture,
+    'days': days,
+    })
+@login_required(login_url='login')
+def history(request):
+    is_admin = request.user.is_superuser or (hasattr(request, 'profile') and request.user.profile.role == 'admin')
 
-            return JsonResponse({
-                't': row.get('Temperature', '').strip(),
-                'm': row.get('MC(%)', '').strip(),
-                'd': row.get('Day', '').strip(),
-            })
-    except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
+    if is_admin:
+        # അഡ്മിന് എല്ലാവരുടെയും ഹിസ്റ്ററി കാണാം
+        analyses = WasteAnalysis.objects.all().order_by('-created_at')
+        checks = CompostCheck.objects.all().order_by('-created_at')
+        batches = CompostBatch.objects.all().order_by('-id')
+        observations = CompostObservation.objects.select_related('batch').all().order_by('-id')
+    else:
+        # സാധാരണ യൂസർക്ക് (ഉദാ: മഹേഷിന്) സ്വന്തം ഹിസ്റ്ററി മാത്രം കാണാം
+        analyses = WasteAnalysis.objects.filter(user=request.user).order_by('-created_at')
+        checks = CompostCheck.objects.none()
+        batches = CompostBatch.objects.filter(user=request.user).order_by('-id')
+        observations = (
+            CompostObservation.objects.select_related('batch')
+            .filter(batch__user=request.user)
+            .order_by('-id')
+        )
+
+    return render(request, 'core/history.html', {
+        'analyses': analyses,
+        'checks': checks,
+        'batches': batches,
+        'observations': observations,
+    })
+def welcome_view(request):
+    return render(request, 'core/welcome.html')
+
+def waste_passport(request, passport_id):
+    batch = get_object_or_404(CompostBatch, passport_id=passport_id)
+    observations = (
+        batch.observations.all().order_by('observation_date')
+        if hasattr(batch, 'observations')
+        else CompostObservation.objects.filter(batch=batch).order_by('observation_date')
+    )
+    return render(request, 'core/waste_passport.html', {
+        'batch': batch,
+        'observations': observations,
+    })
+
+def waste_passport_qr(request, passport_id):
+    batch = get_object_or_404(CompostBatch, passport_id=passport_id)
+    passport_url = request.build_absolute_uri(
+        reverse('waste_passport', args=[batch.passport_id])
+    )
+    img = qrcode.make(passport_url)
+    buffer = io.BytesIO()
+    img.save(buffer, format='PNG')
+    return HttpResponse(buffer.getvalue(), content_type='image/png')
+
+def waste_passport_pdf(request, passport_id):
+    batch = get_object_or_404(CompostBatch, passport_id=passport_id)
+    observations = CompostObservation.objects.filter(batch=batch).order_by('observation_date')
+    response = HttpResponse(content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="passport_{batch.passport_id}.pdf"'
+
+    p = canvas.Canvas(response, pagesize=letter)
+    y = 750
+
+    p.setFont("Helvetica-Bold", 16)
+    p.drawString(50, y, f"AgriCycle Digital Waste Passport")
+    y -= 25
+    p.setFont("Helvetica", 11)
+    p.drawString(50, y, f"Passport ID: {batch.passport_id}")
+    y -= 18
+    p.drawString(50, y, f"Waste Category: {batch.waste_type}")
+    y -= 18
+    p.drawString(50, y, f"Input Quantity: {batch.quantity_kg} kg")
+    y -= 18
+    p.drawString(50, y, f"Processing Method: {batch.processing_method}")
+    y -= 18
+    p.drawString(50, y, f"Start Date: {batch.start_date}  |  Duration: Day {batch.days_elapsed}")
+    y -= 18
+    output_text = f"{batch.final_output_kg} kg" if batch.final_output_kg else "In Progress"
+    p.drawString(50, y, f"Final Output: {output_text}")
+    y -= 30
+
+    p.setFont("Helvetica-Bold", 13)
+    p.drawString(50, y, "Processing History:")
+    y -= 20
+    p.setFont("Helvetica", 10)
+    for obs in observations:
+        line = f"- {obs.observation_date} | Temp: {obs.manual_temp or '-'}C | Moisture: {obs.manual_moisture or '-'}% | Note: {obs.note or '-'}"
+        p.drawString(55, y, line[:95])
+        y -= 16
+        if y < 60:
+            p.showPage()
+            y = 750
+
+    p.showPage()
+    p.save()
+    return response
+
+@login_required(login_url='login')
+def waste_exchange(request):
+    listings = WasteListing.objects.select_related('seller').all().order_by('-created_at')
+
+    query = request.GET.get('q', '').strip()
+    category = request.GET.get('category', '').strip()
+    status = request.GET.get('status', 'Available').strip()
+
+    if query:
+        listings = listings.filter(location__icontains=query) | listings.filter(description__icontains=query) | listings.filter(condition__icontains=query)
+    if category:
+        listings = listings.filter(category=category)
+    if status:
+        listings = listings.filter(status=status)
+
+    context = {
+        'listings': listings,
+        'categories': WasteListing.CATEGORY_CHOICES,
+        'selected_q': query,
+        'selected_category': category,
+        'selected_status': status,
+    }
+    return render(request, 'core/waste_exchange.html', context)
+
+
+@login_required(login_url='login')
+def create_waste_listing(request):
+    if request.method == 'POST':
+        try:
+            WasteListing.objects.create(
+                seller=request.user,
+                category=request.POST.get('category'),
+                quantity_kg=float(request.POST.get('quantity_kg')),
+                location=request.POST.get('location', '').strip(),
+                condition=request.POST.get('condition', '').strip(),
+                expected_price=request.POST.get('expected_price'),
+                image=request.FILES.get('image'),
+                description=request.POST.get('description', '').strip(),
+            )
+            messages.success(request, 'Waste listing published successfully!')
+            return redirect('waste_exchange')
+        except Exception as e:
+            messages.error(request, f'Could not publish listing: {e}')
+
+    return render(request, 'core/create_waste_listing.html', {
+        'categories': WasteListing.CATEGORY_CHOICES
+    })
+
+
+@login_required(login_url='login')
+def waste_listing_detail(request, listing_id):
+    listing = get_object_or_404(WasteListing.objects.select_related('seller'), id=listing_id)
+    enquiries = listing.enquiries.select_related('buyer').all().order_by('-created_at') if request.user == listing.seller else None
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'mark_sold' and request.user == listing.seller:
+            listing.status = 'Sold'
+            listing.save()
+            messages.success(request, 'Listing marked as Sold.')
+            return redirect('waste_listing_detail', listing_id=listing.id)
+
+        message_text = request.POST.get('message', '').strip()
+        contact_info = request.POST.get('contact_info', '').strip()
+        if message_text and contact_info and request.user != listing.seller:
+            WasteEnquiry.objects.create(
+                listing=listing,
+                buyer=request.user,
+                message=message_text,
+                contact_info=contact_info,
+            )
+            messages.success(request, 'Enquiry sent to the seller!')
+            return redirect('waste_listing_detail', listing_id=listing.id)
+        else:
+            messages.error(request, 'Please fill in both message and contact info.')
+
+    return render(request, 'core/waste_listing_detail.html', {
+        'listing': listing,
+        'enquiries': enquiries,
+    })

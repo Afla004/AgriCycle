@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to AgriCycle</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #e8f5e9 0%, #f4f9f4 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+        }
+        .welcome-card {
+            max-width: 650px;
+            width: 92%;
+            border-radius: 20px;
+            border: none;
+            overflow: hidden;
+        }
+        .welcome-header {
+            background-color: #198754;
+            color: white;
+            padding: 40px 25px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card shadow-lg welcome-card">
+    <div class="welcome-header">
+        <h1 class="fw-bold mb-2">🌱 Welcome to AgriCycle</h1>
+        <p class="mb-0 fs-6 opacity-90">
+            AI-Based Agricultural Waste Identification & Smart Compost Management Platform
+        </p>
+    </div>
+    <div class="card-body p-4 p-md-5 text-center bg-white">
+        <h5 class="fw-bold text-success mb-3">Turn Agricultural Waste into Valuable Resources</h5>
+        <p class="text-muted mb-4">
+            Upload images of agricultural waste to identify them using AI, get instant upcycling or composting recommendations, and track your compost batches effortlessly.
+        </p>
+
+        <div class="d-grid gap-3 d-sm-flex justify-content-sm-center">
+            <a href="{% url 'login' %}" class="btn btn-success btn-lg px-5 fw-bold rounded-pill">
+                🔑 Login
+            </a>
+            <a href="{% url 'register' %}" class="btn btn-outline-success btn-lg px-5 fw-bold rounded-pill">
+                📝 Register
+            </a>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
