@@ -87,6 +87,8 @@ def predict_waste(image_path):
 # ==========================================
 @login_required(login_url='login')
 def home(request):
+    if not request.user.is_superuser and hasattr(request.user, 'profile') and request.user.profile.role == 'buyer':
+        return redirect('waste_exchange')
     context = {}
 
     if request.method == 'POST':
@@ -222,14 +224,16 @@ def login_view(request):
         user = authenticate(request, username=username, password=password)
         if user is not None:
             login(request, user)
-            if user.is_superuser or (hasattr(user, 'profile') and user.profile.role == 'admin'):
+            role = user.profile.role if hasattr(user, 'profile') else 'farmer'
+            if user.is_superuser or role == 'admin':
                 return redirect('admin_dashboard')
-            return redirect('home')
+            elif role == 'buyer':
+                return redirect('waste_exchange')  # ബയർ നേരെ Waste Exchange-ലേക്ക്!
+            return redirect('home')  # കർഷകൻ/യൂസർ നേരെ Home (AI Analyzer)-ലേക്ക്!
         else:
             messages.error(request, 'Invalid username or password! (യൂസർനെയിം അല്ലെങ്കിൽ പാസ്‌വേഡ് തെറ്റാണ്!)')
 
     return render(request, 'core/login.html')
-
 
 def logout_view(request):
     logout(request)
@@ -265,21 +269,23 @@ def admin_dashboard(request):
     users = User.objects.filter(is_superuser=False, is_staff=False).order_by('-last_login')
     analyses = WasteAnalysis.objects.select_related('user').all().order_by('-created_at')
     batches = CompostBatch.objects.select_related('user').all().order_by('-id')
+    exchange_listings = WasteListing.objects.select_related('seller').all().order_by('-created_at')
 
     user_overview = []
     for u in users:
         u_batches_count = sum(1 for b in batches if b.user_id == u.id)
+        u_role = u.profile.role if hasattr(u, 'profile') else 'farmer'
         u_analyses_count = sum(1 for a in analyses if a.user_id == u.id)
         user_overview.append({
             'username': u.username,
+            'role': u_role,
             'is_active': u.is_active,
             'is_composting': u_batches_count > 0,
             'batches_count': u_batches_count,
             'analyses_count': u_analyses_count,
             'last_login': u.last_login,
         })
-        exchange_listings = WasteListing.objects.select_related('seller').all().order_by('-created_at')
-
+       
     context = {
         'user_overview': user_overview,
         'total_users': users.count(),
@@ -298,6 +304,8 @@ def admin_dashboard(request):
 @login_required(login_url='login')
 
 def compost_dashboard(request):
+    if not request.user.is_superuser and hasattr(request.user, 'profile') and request.user.profile.role == 'buyer':
+        return redirect('waste_exchange')
     if request.method == 'POST' and request.POST.get('action') == 'add_log':
         batch_id = request.POST.get('batch_id')
         note = request.POST.get('note', '').strip()
@@ -337,6 +345,8 @@ def compost_dashboard(request):
 @login_required(login_url='login')
 
 def create_compost_batch(request):
+    if not request.user.is_superuser and hasattr(request.user, 'profile') and request.user.profile.role == 'buyer':
+        return redirect('waste_exchange')
     waste_type = request.GET.get('waste_type', '').strip()
     temp = request.GET.get('temp', '').strip()
     moisture = request.GET.get('moisture', '').strip()
@@ -514,7 +524,7 @@ def create_waste_listing(request):
 def waste_listing_detail(request, listing_id):
     listing = get_object_or_404(WasteListing.objects.select_related('seller'), id=listing_id)
     enquiries = listing.enquiries.select_related('buyer').all().order_by('-created_at') if request.user == listing.seller else None
-
+    my_enquiries = listing.enquiries.filter(buyer=request.user).order_by('-created_at') if request.user != listing.seller else None
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'mark_sold' and request.user == listing.seller:
@@ -540,4 +550,5 @@ def waste_listing_detail(request, listing_id):
     return render(request, 'core/waste_listing_detail.html', {
         'listing': listing,
         'enquiries': enquiries,
+        'my_enquiries': my_enquiries,
     })

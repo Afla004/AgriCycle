@@ -83,6 +83,23 @@
             {% endif %}
         </div>
     {% elif listing.status == 'Available' %}
+    {% if my_enquiries %}
+            <div class="alert alert-info border-0 shadow-sm mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <strong data-en="✓ Already Enquired" data-ml="✓ ഇതിനകം അന്വേഷിച്ചിട്ടുണ്ട്">✓ Already Enquired</strong>
+                    <span class="badge bg-primary">{{ my_enquiries|length }} sent</span>
+                </div>
+                <small class="text-muted d-block mb-2" data-en="You have already sent an enquiry for this item. You can send another one below if needed." data-ml="ഈ പ്രൊഡക്റ്റിനായി നിങ്ങൾ ഇതിനകം ഒരു അന്വേഷണം അയച്ചിട്ടുണ്ട്. ആവശ്യമെങ്കിൽ താഴെ വീണ്ടും അയക്കാം.">
+                    You have already sent an enquiry for this item. You can send another one below if needed.
+                </small>
+                {% with latest=my_enquiries.first %}
+                    <div class="small bg-white p-2 rounded border">
+                        <strong data-en="Last Message:" data-ml="അവസാന സന്ദേശം:">Last Message:</strong> {{ latest.message }}<br>
+                        <span class="text-muted">{{ latest.created_at|date:"d M Y, h:i A" }}</span>
+                    </div>
+                {% endwith %}
+            </div>
+        {% endif %}
         <div class="card shadow-sm border-0 p-4">
             <h5 class="fw-bold text-success mb-3" data-en="✉️ Send Buyer Enquiry" data-ml="✉️ അന്വേഷണം അയക്കുക">✉️ Send Buyer Enquiry</h5>
             <form method="POST">

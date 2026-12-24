@@ -15,11 +15,15 @@
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-success shadow-sm">
     <div class="container">
-        <a class="navbar-brand fw-bold" href="{% url 'home' %}">♻️ AgriCycle Exchange</a>
+        <a class="navbar-brand fw-bold" href="{% url 'waste_exchange' %}">♻️ AgriCycle Exchange</a>
         <div class="d-flex align-items-center gap-2">
-            <a href="{% url 'home' %}" class="btn btn-outline-light btn-sm" data-en="Home" data-ml="ഹോം">Home</a>
-            <a href="{% url 'compost_dashboard' %}" class="btn btn-outline-light btn-sm" data-en="Compost Batches" data-ml="കമ്പോസ്റ്റ് ബാച്ചുകൾ">Compost Batches</a>
+            {% if request.user.profile.role != 'buyer' %}
+                <a href="{% url 'home' %}" class="btn btn-outline-light btn-sm" data-en="Home" data-ml="ഹോം">Home</a>
+                <a href="{% url 'compost_dashboard' %}" class="btn btn-outline-light btn-sm" data-en="Compost Batches" data-ml="കമ്പോസ്റ്റ് ബാച്ചുകൾ">Compost Batches</a>
+            {% endif %}
             <a href="{% url 'create_waste_listing' %}" class="btn btn-warning btn-sm fw-bold" data-en="+ Post Waste" data-ml="+ മാലിന്യം ലിസ്റ്റ് ചെയ്യുക">+ Post Waste</a>
+            <a href="{% url 'profile' %}" class="btn btn-outline-light btn-sm" data-en="👤 Profile" data-ml="👤 പ്രൊഫൈൽ">👤 Profile</a>
+            <a href="{% url 'logout' %}" class="btn btn-danger btn-sm fw-bold" data-en="Logout" data-ml="ലോഗ് ഔട്ട്">Logout</a>
             <button id="langToggle" class="btn btn-light btn-sm fw-bold text-success" onclick="toggleLanguage()">മലയാളം</button>
         </div>
     </div>
